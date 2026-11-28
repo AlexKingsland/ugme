@@ -45,15 +45,104 @@ function Caption({ text }: { text: string }) {
   );
 }
 
+const REASONS: Array<[string, string]> = [
+  ["my_content", "It's me, or my photo/video, without my permission"],
+  ["copyright", "It uses someone else's work (music, art…)"],
+  ["inappropriate", "It's offensive or inappropriate"],
+  ["other", "Something else"],
+];
+
+/** "Report" on a post: emails the store so they can review it (Submission Terms, section 8). */
+function ReportForm({ url, postId, onDone }: { url: string; postId: string; onDone: () => void }) {
+  const [reason, setReason] = React.useState("");
+  const [details, setDetails] = React.useState("");
+  const [email, setEmail] = React.useState("");
+  const [state, setState] = React.useState<"idle" | "sending" | "sent">("idle");
+  const [error, setError] = React.useState("");
+
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reason) return setError("Choose a reason.");
+    setState("sending");
+    setError("");
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ submissionId: postId, reason, details, email }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body?.error || "Couldn't send your report. Please try again.");
+      setState("sent");
+    } catch (err) {
+      setState("idle");
+      setError(err instanceof Error ? err.message : "Couldn't send your report. Please try again.");
+    }
+  };
+
+  if (state === "sent") {
+    return (
+      <div className="ugme-report" role="status">
+        <p className="ugme-report__title">Thanks — the store will review this post.</p>
+        <button type="button" className="ugme-report__link" onClick={onDone}>
+          Done
+        </button>
+      </div>
+    );
+  }
+  return (
+    <form className="ugme-report" onSubmit={send} onClick={(e) => e.stopPropagation()}>
+      <p className="ugme-report__title">What's wrong with this post?</p>
+      <div className="ugme-report__reasons" role="radiogroup">
+        {REASONS.map(([value, label]) => (
+          <label key={value} className="ugme-report__reason">
+            <input type="radio" name="ugme-report-reason" value={value} checked={reason === value} onChange={() => setReason(value)} />
+            <span>{label}</span>
+          </label>
+        ))}
+      </div>
+      <textarea
+        className="ugme-report__input"
+        rows={2}
+        maxLength={1000}
+        placeholder="Anything the store should know? (optional)"
+        value={details}
+        onChange={(e) => setDetails(e.target.value)}
+      />
+      <input
+        className="ugme-report__input"
+        type="email"
+        maxLength={200}
+        placeholder="Your email, if you'd like a reply (optional)"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+      />
+      {error && <p className="ugme-report__error">{error}</p>}
+      <div className="ugme-report__actions">
+        <button type="button" className="ugme-report__link" onClick={onDone}>
+          Cancel
+        </button>
+        <button type="submit" className="ugme-report__send" disabled={state === "sending"}>
+          {state === "sending" ? "Sending…" : "Send report"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export function MediaOverlay({
   selected,
   onClose,
   showProducts = true,
+  reportUrl,
 }: {
   selected: SelectedMedia;
   onClose: () => void;
   showProducts?: boolean;
+  /** Where "Report" posts to; omitted for sample posts and previews */
+  reportUrl?: string | null;
 }) {
+  const [reporting, setReporting] = React.useState(false);
   const mediaRef = React.useRef<HTMLDivElement>(null);
   const [buffering, setBuffering] = React.useState(selected.item.type === "video");
   const { item, video, origin } = selected;
@@ -130,9 +219,20 @@ export function MediaOverlay({
             )
           )}
           {item.author && <span className="ugme-overlay__author">{item.author}</span>}
+          {reportUrl && !item.brand && !reporting && (
+            <button type="button" className="ugme-overlay__report" onClick={() => setReporting(true)}>
+              Report
+            </button>
+          )}
         </div>
-        {item.message && <Caption text={item.message} />}
-        {showProducts && item.products && item.products.length > 0 && <ProductCards products={item.products} item={item} />}
+        {reporting && reportUrl ? (
+          <ReportForm url={reportUrl} postId={item.id} onDone={() => setReporting(false)} />
+        ) : (
+          <>
+            {item.message && <Caption text={item.message} />}
+            {showProducts && item.products && item.products.length > 0 && <ProductCards products={item.products} item={item} />}
+          </>
+        )}
       </div>
     </div>,
     document.body,

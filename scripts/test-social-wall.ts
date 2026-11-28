@@ -7,7 +7,8 @@
  * mocked (orders, customer names, store credit). Exercises the real code:
  *   • verified-buyer matching + wall campaign validation + reward wording
  *   • the customer pages through the app proxy route (signed like Shopify does)
- *   • a real tiny upload to the R2 dev bucket (deleted afterwards)
+ *   • a tiny upload to the bucket — a local in-memory S3 stand-in by default,
+ *     or the real R2 dev bucket with WALL_TEST_REAL_R2=1
  *   • approval → reward fulfilment for NONE / DISCOUNT_CODE / STORE_CREDIT
  *   • the wall's JSON (products, Verified buyer, names, paused walls hidden)
  */
@@ -16,6 +17,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import crypto from "node:crypto";
 import { isolatedDatabase } from "./test-db";
+import { startS3Mock } from "./s3-mock";
+
+// Bucket: in-memory stand-in unless WALL_TEST_REAL_R2=1 (then the R2 dev bucket from .env)
+const s3 = process.env.WALL_TEST_REAL_R2 === "1" ? null : await startS3Mock();
+if (s3) {
+  process.env.R2_ENDPOINT = s3.url;
+  process.env.R2_ACCOUNT_ID ||= "test";
+  process.env.R2_ACCESS_KEY_ID ||= "test";
+  process.env.R2_SECRET_ACCESS_KEY ||= "test";
+  process.env.R2_BUCKET_NAME = "test-bucket";
+}
 
 // ── environment (before importing app code) ─────────────────────
 process.env.SHOPIFY_API_KEY ||= "test-api-key";
@@ -50,7 +62,7 @@ let creditCheckWorks = true; // false = app lacks read_store_credit_accounts
 const creditsGiven: { amount: string; createdAt: string }[] = [];
 const mockLog: string[] = [];
 
-// ── mocked Shopify Admin API (everything else hits the real network: R2) ──
+// ── mocked Shopify Admin API (everything else hits the network: the bucket) ──
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (input: any, init?: RequestInit) => {
   const url = new URL(typeof input === "string" ? input : input.url ?? String(input));
@@ -225,7 +237,7 @@ section("Share page (customer)");
   check("…with the reward and the ask", /\$7 store credit/.test(buyer.text) && /Show us your setup/.test(buyer.text));
   check("…and the opt-in name checkbox", /name="showName"/.test(buyer.text));
   check("…with no UGME branding", !/UGME|UG-ME/.test(buyer.text));
-  check("…and the full usage rights to read", /Read the full usage rights/.test(buyer.text) && /perpetual, non-exclusive, royalty-free license/.test(buyer.text));
+  check("…and the full Submission Terms to read", /Full terms/.test(buyer.text) && /non-exclusive, worldwide, royalty-free license/.test(buyer.text));
   check("no limit → no spots bar", !/spots filled/.test(buyer.text));
   check("…and links on /apps/social-wall", /\/apps\/social-wall\/campaign\//.test(buyer.text) && !/\/apps\/ugme/.test(buyer.text));
   const other = await get(`campaign/${wallCredit.id}/submit`, "222");
@@ -252,7 +264,7 @@ section("Share page (customer)");
   check("wall list page lists active walls only, no subscription walls", lib.status === 200 && /Get featured on our wall/.test(lib.text) && !/Liquid snowboard/.test(lib.text), lib.status);
 }
 
-section("Upload (real, tiny file to the R2 dev bucket)");
+section("Upload (tiny file to the bucket)");
 let submissionId = "";
 {
   const denied = await post(`campaign/${wallCredit.id}/upload-url`, "222", { fileName: "x.mp4", fileType: "video/mp4", fileSize: 10 });
@@ -611,5 +623,6 @@ for (const s of await prisma.submission.findMany({ where: { campaignId: { in: [w
   }
 }
 await testDb.cleanup();
+await s3?.close();
 console.log(`\n${failed ? "✗" : "✓"} ${passed} passed, ${failed} failed  (isolated schema: ${testDb.schema}, dropped)`);
 process.exitCode = failed ? 1 : 0;

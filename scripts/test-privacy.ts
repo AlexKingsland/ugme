@@ -1,5 +1,6 @@
 /**
- * Privacy webhook checks (customers/data_request, customers/redact, shop/redact).
+ * Privacy checks: the privacy webhooks (customers/data_request, customers/redact,
+ * shop/redact), "Report" on wall posts, and customers removing their own posts.
  *
  *   npm run test:privacy
  *
@@ -83,6 +84,7 @@ try {
   };
   const a = await mk("alice@example.com", "5001");
   const b = await mk("bob@example.com", "5002");
+  const c3 = await mk("carol@example.com", "5003");
   await prisma.wallDailyStat.create({ data: { shopId: shop.id, day: "2026-11-01", currency: "USD", totalCents: 100 } });
 
   check("unsigned request rejected", (await send("customers/redact", { shop_domain: SHOP }, false)) === 401);
@@ -107,11 +109,51 @@ try {
   check("other customer untouched", !!(await prisma.submission.findUnique({ where: { id: b.s.id } })) && !!(await headObject(b.key)));
   check("repeat redact is harmless", (await send("customers/redact", { shop_domain: SHOP, customer: { id: 5001 } })) === 200);
 
+  // ── "Report" on the wall + customer removes an approved post (app proxy) ──
+  const proxy = await import("../app/routes/api.proxy.$");
+  const signed = (path: string, customerId?: string) => {
+    const params: Record<string, string> = { shop: SHOP, path_prefix: "/apps/social-wall", timestamp: String(Math.floor(Date.now() / 1000)) };
+    if (customerId) params.logged_in_customer_id = customerId;
+    const msg = Object.keys(params).sort().map((k) => `${k}=${params[k]}`).join("");
+    params.signature = crypto.createHmac("sha256", "test-secret").update(msg).digest("hex");
+    return `https://localhost:3458/api/proxy/${path}?${new URLSearchParams(params)}`;
+  };
+  const proxyPost = async (path: string, body: unknown, opts: { customerId?: string; ip?: string } = {}) => {
+    const res = (await proxy.action({
+      request: new Request(signed(path, opts.customerId), {
+        method: "POST",
+        body: typeof body === "string" ? body : JSON.stringify(body),
+        headers: { "Content-Type": "application/json", "X-Forwarded-For": opts.ip || "203.0.113.9" },
+      }),
+      params: {},
+      context: {},
+    } as any)) as Response;
+    return { status: res.status, text: await res.text() };
+  };
+  const mailsNow = () => readdirSync(process.env.EMAIL_PREVIEW_DIR!).filter((f) => f.endsWith(".txt")).map((f) => readFileSync(join(process.env.EMAIL_PREVIEW_DIR!, f), "utf8"));
+
+  const rep1 = await proxyPost("report", { submissionId: b.s.id, reason: "my_content", details: "That's my dog", email: "dog@example.com" });
+  check("report accepted", rep1.status === 200, rep1);
+  const repMail = mailsNow().find((m) => /was reported/.test(m)) || "";
+  check("report emailed to the store with reason, details and a link", /owner@example\.com/.test(repMail) && /without my permission/.test(repMail) && /That's my dog/.test(repMail) && /\/app\/library\//.test(repMail), repMail.slice(0, 300));
+  check("report needs a reason", (await proxyPost("report", { submissionId: b.s.id }, { ip: "203.0.113.10" })).status === 400);
+  check("report on an unknown post → 404", (await proxyPost("report", { submissionId: "nope", reason: "other" }, { ip: "203.0.113.11" })).status === 404);
+  let limited = 0;
+  for (let i = 0; i < 6; i++) if ((await proxyPost("report", { submissionId: b.s.id, reason: "other" }, { ip: "198.51.100.7" })).status === 429) limited++;
+  check("reports are rate limited per shopper", limited === 1, limited);
+
+  const removed = await proxyPost(`account/submission/${b.s.id}/delete`, "", { customerId: "5002" });
+  check("customer can remove an approved post", removed.status === 200 && /deleted=1/.test(removed.text), removed.status);
+  check("…post and files gone", !(await prisma.submission.findUnique({ where: { id: b.s.id } })) && !(await headObject(b.key)) && !(await headObject(`public/${b.key}`)));
+  const rmMail = mailsNow().find((m) => /removed their post/.test(m)) || "";
+  check("…store told to take it down within 30 days", /bob@example\.com/.test(rmMail) && /within 30 days/.test(rmMail), rmMail.slice(0, 200));
+  check("another customer can't remove it", (await proxyPost(`account/submission/${c3.s.id}/delete`, "", { customerId: "5002" })).status === 404);
+
   // ── shop redact → everything gone ──
   check("shop redact accepted", (await send("shop/redact", { shop_domain: SHOP, shop_id: 1 })) === 200);
-  check("shop deleted (walls, customers, posts cascade)", !(await prisma.shop.findUnique({ where: { shopDomain: SHOP } })) && (await prisma.campaign.count({ where: { id: wall.id } })) === 0 && (await prisma.customer.count({ where: { id: b.c.id } })) === 0);
+  check("shop deleted (walls, customers, posts cascade)", !(await prisma.shop.findUnique({ where: { shopDomain: SHOP } })) && (await prisma.campaign.count({ where: { id: wall.id } })) === 0 && (await prisma.customer.count({ where: { id: c3.c.id } })) === 0);
   check("store's stats deleted", (await prisma.wallDailyStat.count({ where: { shopId: shop.id } })) === 0);
-  check("store's files deleted", !(await headObject(b.key)) && !(await headObject(`public/${b.key}`)));
+  check("store's files deleted", !(await headObject(c3.key)) && !(await headObject(`public/${c3.key}`)));
   check("repeat shop redact is harmless", (await send("shop/redact", { shop_domain: SHOP })) === 200);
 } finally {
   await testDb.cleanup();

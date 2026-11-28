@@ -100,6 +100,20 @@ export const CSS = `
 .ugme-overlay__verified svg{width:13px;height:13px}
 .ugme-overlay__verified--brand{background:rgba(255,255,255,.16);color:#fff;padding:6px 10px}
 .ugme-overlay__author{font-weight:600;color:#fff}
+.ugme-overlay__report{margin-left:4px;padding:6px 8px;border:0;background:none;color:rgba(255,255,255,.6);font:500 12px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.ugme-overlay__report:hover,.ugme-overlay__report:focus-visible{color:#fff}
+.ugme-report{width:min(calc(100vw - 48px),420px);background:#fff;color:#111;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px;
+  font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.35);text-align:left;max-height:40dvh;overflow:auto}
+.ugme-report__title{margin:0;font-weight:600;font-size:15px}
+.ugme-report__reasons{display:flex;flex-direction:column;gap:6px}
+.ugme-report__reason{display:flex;gap:8px;align-items:flex-start;cursor:pointer;font-size:14px}
+.ugme-report__reason input{margin:2px 0 0;accent-color:#111}
+.ugme-report__input{width:100%;box-sizing:border-box;border:1px solid #d4d4d4;border-radius:8px;padding:8px 10px;font:inherit;font-size:14px;color:#111;background:#fff;resize:vertical}
+.ugme-report__error{margin:0;color:#b91c1c;font-size:13px}
+.ugme-report__actions{display:flex;justify-content:flex-end;align-items:center;gap:12px}
+.ugme-report__link{border:0;background:none;padding:6px 4px;color:#555;font:inherit;cursor:pointer}
+.ugme-report__send{border:0;border-radius:999px;background:#111;color:#fff;padding:9px 16px;font:600 14px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;cursor:pointer}
+.ugme-report__send:disabled{opacity:.6;cursor:default}
 .ugme-overlay__caption{margin:2px auto 0;max-width:min(calc(100vw - 48px),520px);color:rgba(255,255,255,.92);font-size:14px;line-height:1.45;text-align:center;white-space:pre-line;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .ugme-overlay__caption--more{cursor:pointer}
 .ugme-overlay__caption--open{display:block;-webkit-line-clamp:unset;max-height:18dvh;overflow-y:auto;cursor:pointer}

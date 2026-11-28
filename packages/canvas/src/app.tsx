@@ -344,6 +344,12 @@ export function UgmeCanvasApp({ options, root }: { options: CanvasOptions; root:
     };
   }, [full, root]);
 
+  // "Report" posts to the app proxy next to the wall's JSON endpoint — not for samples or previews
+  const reportUrl =
+    !options.media && !options.designMode && options.endpoint && /\/canvas\/?$/.test(options.endpoint.split("?")[0])
+      ? options.endpoint.split("?")[0].replace(/\/canvas\/?$/, "/report")
+      : null;
+
   const close = React.useCallback(() => {
     setSelected((cur) => {
       if (cur?.video) pool.give(cur.video);
@@ -527,7 +533,14 @@ export function UgmeCanvasApp({ options, root }: { options: CanvasOptions; root:
         </>
       )}
 
-      {selected && <MediaOverlay selected={selected} onClose={close} showProducts={options.showProducts !== false} />}
+      {selected && (
+        <MediaOverlay
+          selected={selected}
+          onClose={close}
+          showProducts={options.showProducts !== false}
+          reportUrl={reportUrl}
+        />
+      )}
     </>
   );
 }

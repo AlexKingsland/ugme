@@ -23,6 +23,10 @@ import { checkPlanGates, type PlanTierKey } from "./plans.server";
 import { canvasJsonResponse } from "./canvas.server";
 import { refreshWall } from "./public-media.server";
 import { stripVideoLocationSource } from "./video-location";
+import { deleteSubmissionCompletely } from "./privacy.server";
+import { adminPostUrl, notifyMerchant } from "./merchant-notify.server";
+import { REMOVAL_DAYS } from "./submission-terms";
+import { LIMITS, checkLimits, clientIp } from "./rate-limit.server";
 
 /**
  * App Proxy catch-all route.
@@ -379,7 +383,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   // Route: /account
   if (proxyPath === "account") {
     if (!loggedInCustomerId) return loginRedirect(shop.shopDomain, `${PROXY_BASE}/account`);
-    return handleAccount(shop, brandName, loggedInCustomerId);
+    return handleAccount(shop, brandName, loggedInCustomerId, url.searchParams.get("deleted") === "1");
   }
 
   // Route: / (campaign library)
@@ -392,11 +396,37 @@ export async function action({ request }: ActionFunctionArgs) {
   const resolved = await resolveRequest(request);
   if ("error" in resolved) return resolved.error;
   const { shop, brandName, loggedInCustomerId, proxyPath, url } = resolved;
+  const ip = clientIp(request);
+  const tooMany = (wait: number, asJson = true) =>
+    asJson
+      ? new Response(JSON.stringify({ error: "Too many requests. Please try again in a little while." }), {
+          status: 429,
+          headers: { "Content-Type": "application/json", "Retry-After": String(wait) },
+        })
+      : new Response("Too many requests. Please try again in a little while.", { status: 429, headers: { "Retry-After": String(wait) } });
+
+  // POST /report — "Report" on a wall post (public, signed-out shoppers too)
+  if (proxyPath === "report" && request.method === "POST") {
+    const wait = checkLimits(LIMITS.report(shop.id, ip));
+    if (wait) return tooMany(wait);
+    return handleReport(shop, request);
+  }
+
+  // Uploads and removals: per customer + per IP limits
+  if (request.method === "POST" && loggedInCustomerId && /^campaign\/[^/]+\/(upload-url|upload-abort|complete|submit)$/.test(proxyPath)) {
+    const wait = checkLimits(LIMITS.upload(shop.id, loggedInCustomerId, ip));
+    if (wait) return tooMany(wait, !proxyPath.endsWith("/submit"));
+  }
+  if (request.method === "POST" && loggedInCustomerId && /^account\/submission\/[^/]+\/delete$/.test(proxyPath)) {
+    const wait = checkLimits(LIMITS.remove(shop.id, loggedInCustomerId));
+    if (wait) return tooMany(wait, false);
+  }
 
   // POST /pixel — checkout web pixel reports which wall posts the shopper watched
   // (covers "Buy it now" checkouts, which skip the cart). Public; the server only
   // credits products linked to this shop's posts, within 7 days, on a real order.
   if (proxyPath === "pixel" && request.method === "POST") {
+    if (checkLimits(LIMITS.pixel(shop.id, ip))) return new Response(null, { status: 204, headers: { "Access-Control-Allow-Origin": "*" } });
     try {
       const text = (await request.text()).slice(0, 8000);
       const body = JSON.parse(text || "{}");
@@ -2027,7 +2057,10 @@ async function handleSubmitted(campaignId: string, shop: ShopInfo, brandName: st
 
 // ── C11: My Submissions / Account ───────────────────────────────
 
-async function handleAccount(shop: ShopInfo, brandName: string, loggedInCustomerId: string) {
+async function handleAccount(shop: ShopInfo, brandName: string, loggedInCustomerId: string, justRemoved = false) {
+  const removedHtml = justRemoved
+    ? `<div role="status" style="background: #ecfdf5; color: #065f46; border-radius: var(--ugme-radius); padding: 12px 14px; font-size: 14px; margin-bottom: 20px;">Your post was removed.</div>`
+    : "";
   const customer = await prisma.customer.findFirst({
     where: { shopId: shop.id, shopifyCustomerId: loggedInCustomerId },
   });
@@ -2035,6 +2068,7 @@ async function handleAccount(shop: ShopInfo, brandName: string, loggedInCustomer
   if (!customer) {
     // No submissions yet — show empty state
     const body = `
+      ${removedHtml}
       <h1 style="font-size: 22px; font-weight: 700; margin-bottom: 8px;">My posts</h1>
       <p style="color: var(--ugme-muted); font-size: 14px; margin-bottom: 32px;">Track your posts and rewards.</p>
 
@@ -2166,6 +2200,7 @@ async function handleAccount(shop: ShopInfo, brandName: string, loggedInCustomer
       : "";
 
   const body = `
+    ${removedHtml}
     <h1 style="font-size: 22px; font-weight: 700; margin-bottom: 8px;">My posts</h1>
     <p style="color: var(--ugme-muted); font-size: 14px; margin-bottom: 24px;">
       ${submissions.length} post${submissions.length !== 1 ? "s" : ""} shared with ${escapeHtml(brandName)}
@@ -2347,15 +2382,18 @@ async function handleSubmissionDetail(submissionId: string, shop: ShopInfo, bran
       </div>`;
   }
 
-  // Delete button — only for PENDING submissions
-  const deleteHtml = submission.status === "PENDING"
-    ? `<hr class="ugme-divider" />
-      <form method="POST" action="${PROXY_BASE}/account/submission/${submission.id}/delete?shop=${shop.shopDomain}" onsubmit="return confirm('Delete this post? This cannot be undone.');">
+  // Remove button — any time (Submission Terms, section 6)
+  const wasReviewed = submission.status !== "PENDING";
+  const removeConfirm = wasReviewed
+    ? `Remove this post? It comes off the Social Wall right away, and ${brandName} will stop using it within ${REMOVAL_DAYS} days.${submission.status === "APPROVED" && hasReward(submission.campaign) ? " You keep any reward you already received." : ""}`
+    : "Delete this post? This cannot be undone.";
+  const deleteHtml = `<hr class="ugme-divider" />
+      <form method="POST" action="${PROXY_BASE}/account/submission/${submission.id}/delete?shop=${shop.shopDomain}" onsubmit="return confirm(this.dataset.confirm);" data-confirm="${escapeHtml(removeConfirm)}">
         <button type="submit" class="ugme-btn" style="background: #fef2f2; color: #991b1b; border: 1px solid #fecaca;">
-          Delete post
+          ${wasReviewed ? "Remove my post" : "Delete post"}
         </button>
-      </form>`
-    : "";
+      </form>
+      ${wasReviewed ? `<p style="font-size: 12px; color: var(--ugme-muted); margin: 8px 0 0; text-align: center;">Comes off the wall right away. ${escapeHtml(brandName)} stops using it within ${REMOVAL_DAYS} days.</p>` : ""}`;
 
   const body = `
     <a href="${PROXY_BASE}/account?shop=${shop.shopDomain}" style="display: inline-flex; align-items: center; gap: 4px; color: var(--ugme-muted); text-decoration: none; font-size: 14px; margin-bottom: 16px;">
@@ -2404,6 +2442,52 @@ async function handleSubmissionDetail(submissionId: string, shop: ShopInfo, bran
   return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
 }
 
+// ── Report a wall post ──────────────────────────────────────────
+
+const REPORT_REASONS: Record<string, string> = {
+  my_content: "It's my photo, video or image, used without my permission",
+  inappropriate: "It's offensive or inappropriate",
+  copyright: "It uses someone else's work (music, art, etc.)",
+  other: "Something else",
+};
+
+async function handleReport(shop: ShopInfo, request: Request) {
+  let body: Record<string, unknown> = {};
+  try {
+    body = JSON.parse((await request.text()).slice(0, 8000) || "{}");
+  } catch {
+    return uploadJson({ error: "Bad request" }, 400);
+  }
+  const submissionId = String(body.submissionId || "").slice(0, 64);
+  const reason = REPORT_REASONS[String(body.reason || "")] ? String(body.reason) : "";
+  const details = String(body.details || "").trim().slice(0, 1000);
+  const email = String(body.email || "").trim().slice(0, 200);
+  if (!submissionId || !reason) return uploadJson({ error: "Choose a reason." }, 400);
+  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return uploadJson({ error: "That email doesn't look right." }, 400);
+
+  const post = await prisma.submission.findFirst({
+    where: { id: submissionId, status: "APPROVED", campaign: { shopId: shop.id } },
+    select: { id: true, description: true, displayName: true, fromBrand: true, campaign: { select: { title: true } } },
+  });
+  if (!post) return uploadJson({ error: "This post isn't on the wall anymore." }, 404);
+
+  await notifyMerchant(shop, {
+    subject: `A post on your Social Wall was reported`,
+    tag: "content_report",
+    replyTo: email || null,
+    lines: [
+      `A shopper reported a post on "${post.campaign.title}"${post.displayName ? ` by ${post.displayName}` : ""}${post.description ? ` (caption: "${post.description}")` : ""}.`,
+      `Reason: ${REPORT_REASONS[reason]}`,
+      details ? `Details: ${details}` : "",
+      email ? `They can be reached at ${email} (reply to this email).` : "They didn't leave an email.",
+      "Please review it. If it shouldn't be up, hide or delete it in Social Wall → Library.",
+    ].filter(Boolean),
+    link: { url: adminPostUrl(shop.shopDomain, post.id), label: "Review the post" },
+  });
+  console.log(`[report] ${shop.shopDomain} post ${post.id}: ${reason}`);
+  return uploadJson({ ok: true });
+}
+
 // ── Delete Submission ──────────────────────────────────────────
 
 async function handleDeleteSubmission(submissionId: string, shop: ShopInfo, brandName: string, loggedInCustomerId: string) {
@@ -2424,37 +2508,27 @@ async function handleDeleteSubmission(submissionId: string, shop: ShopInfo, bran
     return new Response("Not found", { status: 404 });
   }
 
-  // Only allow deleting PENDING submissions
-  if (submission.status !== "PENDING") {
-    // Redirect back to detail with an error indicator
-    const body = `
-      <div style="text-align: center; padding: 40px 0;">
-        <div style="font-size: 48px; margin-bottom: 16px;">⚠️</div>
-        <h1 style="font-size: 20px; margin-bottom: 8px;">Can't delete</h1>
-        <p style="color: var(--ugme-muted); margin-bottom: 24px;">Only pending submissions can be deleted. This submission has already been reviewed.</p>
-        <a href="${PROXY_BASE}/account?shop=${shop.shopDomain}" class="ugme-btn ugme-btn--outline" style="display: inline-block; width: auto;">My posts</a>
-      </div>
-    `;
-    const html = proxyLayout({ title: "Can't Delete", brandName, logoUrl: shop.logoUrl, shopDomain: shop.shopDomain, body });
-    return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
-  }
-
-  // Delete the file from R2
-  const r2Key = extractKeyFromContentUrl(submission.contentUrl);
-  if (r2Key) {
-    try {
-      await deleteObject(r2Key);
-    } catch (err) {
-      console.error("[UGME] R2 delete error:", err);
-      // Non-fatal — continue with DB deletion
-    }
-  }
-
-  // Delete the submission
-  await prisma.submission.delete({
-    where: { id: submissionId },
+  // Customers can remove their content anytime (Submission Terms, section 6)
+  const full = await prisma.submission.findUnique({
+    where: { id: submission.id },
+    select: { status: true, description: true, createdAt: true, campaign: { select: { title: true } } },
   });
-  await refreshWall(submission.campaignId); // spots left changed
+  await deleteSubmissionCompletely(submission.id);
+
+  // Once it was approved the store may have used it elsewhere — tell them to take it down
+  if (full && full.status === "APPROVED") {
+    const when = full.createdAt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    await notifyMerchant(shop, {
+      subject: `A customer removed their post — take it down within ${REMOVAL_DAYS} days`,
+      tag: "removal_request",
+      replyTo: customer.email,
+      lines: [
+        `${customer.email} removed the post they shared on ${when} for "${full.campaign.title}"${full.description ? ` (caption: "${full.description}")` : ""}.`,
+        "It's already off your Social Wall and deleted from Social Wall.",
+        `Under the Submission Terms, please stop using it and take it down from your website, social media and ads within ${REMOVAL_DAYS} days. Anything already scheduled or downloaded counts too.`,
+      ],
+    });
+  }
 
   // Redirect back to account page using client-side redirect (proxy doesn't forward 302)
   const redirectUrl = `${PROXY_BASE}/account?shop=${shop.shopDomain}&deleted=1`;

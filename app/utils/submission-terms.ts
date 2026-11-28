@@ -120,7 +120,13 @@ export function fullTerms(vars: TermsVars, sw = socialWallDetails()): { intro: s
       },
       {
         heading: "Contact",
-        blocks: [p(`Questions about your submission: ${vars.merchantSupportEmail ? `${brand}, ${vars.merchantSupportEmail}` : brand}. Questions about Social Wall: ${swContact}.`)],
+        blocks: [
+          p(
+            `Questions about your submission: ${vars.merchantSupportEmail ? `${brand}, ${vars.merchantSupportEmail}` : brand}.` +
+              // Only point to Social Wall when there's a way to reach it (SW_ADDRESS / SW_PRIVACY_EMAIL set)
+              (sw.address || sw.privacyEmail ? ` Questions about Social Wall: ${swContact}.` : ""),
+          ),
+        ],
       },
     ],
   };

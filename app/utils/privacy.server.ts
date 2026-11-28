@@ -11,6 +11,7 @@ import prisma from "../db.server";
 import { deleteObject, deletePrefix, extractKeyFromContentUrl } from "./r2.server";
 import { publicKeyFor, refreshWall, wallJsonKey } from "./public-media.server";
 import { sendEmail } from "./email/mailer.server";
+import { merchantEmail } from "./merchant-notify.server";
 
 export type CustomerRef = { email?: string | null; shopifyCustomerId?: string | number | null };
 
@@ -46,6 +47,19 @@ async function deleteSubmissionFiles(s: { contentUrl: string; thumbnailUrl: stri
       if (key && key !== "pending") await deleteObject(key).catch(() => {});
     }
   }
+}
+
+/** Delete one submission everywhere: its files (private + public), its row, and refresh the wall. */
+export async function deleteSubmissionCompletely(submissionId: string): Promise<boolean> {
+  const s = await prisma.submission.findUnique({
+    where: { id: submissionId },
+    select: { id: true, contentUrl: true, thumbnailUrl: true, campaignId: true },
+  });
+  if (!s) return false;
+  await deleteSubmissionFiles(s);
+  await prisma.submission.delete({ where: { id: s.id } }).catch(() => {}); // reward row cascades
+  await refreshWall(s.campaignId).catch(() => {});
+  return true;
 }
 
 export async function redactCustomer(shopDomain: string, ref: CustomerRef): Promise<{ customers: number; submissions: number }> {
@@ -105,7 +119,7 @@ export async function reportCustomerData(
 ): Promise<{ found: number; sentTo: string | null }> {
   const shop = await prisma.shop.findUnique({
     where: { shopDomain },
-    select: { id: true, supportEmail: true, brandName: true },
+    select: { id: true, shopDomain: true, supportEmail: true, brandName: true },
   });
   if (!shop) return { found: 0, sentTo: null };
   const customers = await findCustomers(shop.id, ref);
@@ -161,7 +175,7 @@ export async function reportCustomerData(
   lines.push("The photos and videos themselves are in Social Wall → Library. Send this to the customer to complete their request.");
   const text = lines.join("\n");
 
-  const to = shop.supportEmail?.trim() || null;
+  const to = await merchantEmail(shop);
   if (!to) {
     console.warn(`[privacy] data request for ${shopDomain}: no support email set; report follows\n${text}`);
     return { found: rows.length, sentTo: null };
