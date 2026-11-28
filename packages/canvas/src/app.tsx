@@ -1,5 +1,6 @@
 import * as React from "react";
 import { peekLoaded, preloadMedia, releaseMedia, retainMedia } from "./media-loader";
+import { CHUNK_OFFSETS, INITIAL_CAMERA_Z, RENDER_DISTANCE, generateChunkPlanesCached, isNearView } from "./utils";
 import { MediaOverlay } from "./overlay";
 import { syncViewsToCart } from "./attribution";
 import { InfiniteScene, type SceneHandlers } from "./scene";
@@ -200,11 +201,22 @@ export function UgmeCanvasApp({ options, root }: { options: CanvasOptions; root:
     };
   }, [state.status, hideBlock, root]);
 
-  // ── preload all thumbnails, then reveal the wall in one go ──
+  // ── preload the thumbnails the viewer sees first, then reveal the wall in one go ──
+  // (the rest load as the viewer moves — big walls never load everything)
   React.useEffect(() => {
     if (state.status !== "ready" || !state.media.length) return;
     let alive = true;
-    preloadMedia(state.media, (loaded, total) => alive && setProgress({ loaded, total })).then(
+    const media = state.media;
+    const first = new Map<string, MediaItem>();
+    for (const o of CHUNK_OFFSETS) {
+      if (o.dist > RENDER_DISTANCE) continue;
+      for (const p of generateChunkPlanesCached(o.dx, o.dy, o.dz)) {
+        if (!isNearView(p.position.x, p.position.y, p.position.z, 0, 0, INITIAL_CAMERA_Z)) continue;
+        const item = media[p.mediaIndex % media.length];
+        if (item) first.set(item.id, item);
+      }
+    }
+    preloadMedia([...first.values()].slice(0, 200), (loaded, total) => alive && setProgress({ loaded, total })).then(
       () => alive && setRevealed(true),
     );
     return () => {

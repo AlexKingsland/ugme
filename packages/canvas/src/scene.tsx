@@ -6,7 +6,7 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as React from "react";
 import * as THREE from "three";
-import { getMedia, rememberLoaded } from "./media-loader";
+import { acquireMedia, releaseMediaItem, rememberLoaded } from "./media-loader";
 import type { ChunkData, MediaItem, PlaneData } from "./types";
 import {
   CHUNK_FADE_MARGIN,
@@ -24,6 +24,7 @@ import {
   clamp,
   generateChunkPlanesCached,
   getChunkUpdateThrottleMs,
+  isNearView,
   isTouchDevice,
   lerp,
 } from "./utils";
@@ -72,27 +73,39 @@ function MediaPlane({
   const materialRef = React.useRef<THREE.MeshBasicMaterial>(null);
   const local = React.useRef({ opacity: 0, frame: 0 });
   const [loaded, setLoaded] = React.useState<{ texture: THREE.Texture; aspect: number } | null>(null);
+  // Only fetch + decode the texture once the tile comes near the viewer
+  const [wanted, setWanted] = React.useState(false);
 
   React.useEffect(() => {
+    if (!wanted) return;
     let alive = true;
-    getMedia(media).then((m) => {
+    acquireMedia(media).then((m) => {
       rememberLoaded(media, m);
       if (alive) setLoaded({ texture: m.texture, aspect: m.aspect });
     });
     return () => {
       alive = false;
+      releaseMediaItem(media);
+      setLoaded(null);
     };
-  }, [media]);
+  }, [media, wanted]);
 
   const displayScale = React.useMemo(() => {
     const aspect = media.width && media.height ? media.width / media.height : (loaded?.aspect ?? 1);
     return new THREE.Vector3(scale.y * aspect, scale.y, 1);
   }, [media.width, media.height, loaded, scale]);
 
-  useFrame(() => {
+  useFrame(({ camera }) => {
+    const s = local.current;
+    if (!wanted) {
+      s.frame = (s.frame + 1) % 6;
+      if (s.frame === 0 && isNearView(position.x, position.y, position.z, camera.position.x, camera.position.y, camera.position.z)) {
+        setWanted(true);
+      }
+      return;
+    }
     const material = materialRef.current;
     const mesh = meshRef.current;
-    const s = local.current;
     if (!material || !mesh) return;
 
     s.frame = (s.frame + 1) & 1;

@@ -1,7 +1,8 @@
 /*
  * Social Wall — tiny loader (~1 KB). Loaded by the app block on every page that
  * has the block. It only pulls in the heavy 3D bundle (ugme-canvas.js) once the
- * block is about to scroll into view, so it doesn't hurt page speed.
+ * block is about to scroll into view — and never before the page has finished
+ * loading and gone idle — so it doesn't compete with the store's own content.
  * Also re-mounts in the theme editor when the block is added/changed/removed.
  */
 (function () {
@@ -65,7 +66,8 @@
     root.__ugmeData = source
       .then(function (data) {
         var items = (data && data.items) || [];
-        for (var i = 0; i < items.length; i++) {
+        // Warm only the first few — big walls can have thousands of posts
+        for (var i = 0; i < items.length && i < 40; i++) {
           var src = items[i].thumb || (items[i].type === "image" ? items[i].src : null);
           if (!src) continue;
           var img = new Image();
@@ -77,9 +79,20 @@
     root.__ugmeData.catch(function () { root.__ugmeData = null; });
   }
 
+  // After the page's load event, when the browser is idle (at most ~2.5 s later)
+  function whenPageSettled(fn) {
+    var idle = function () {
+      if (window.requestIdleCallback) window.requestIdleCallback(fn, { timeout: 2500 });
+      else setTimeout(fn, 300);
+    };
+    if (document.readyState === "complete") idle();
+    else window.addEventListener("load", idle, { once: true });
+  }
+
   function start(root) {
     if (root.__ugmeStarted) return;
     root.__ugmeStarted = true;
+    var editor = !!(window.Shopify && window.Shopify.designMode);
     var go = function () {
       prefetchData(root);
       loadBundle(root.getAttribute("data-bundle")).then(function () {
@@ -92,9 +105,11 @@
           if (entries[i].isIntersecting) { io.disconnect(); go(); return; }
         }
       }, { rootMargin: "600px 0px" });
-      io.observe(root);
+      // In the theme editor start straight away; on the storefront wait for the page to settle
+      var observe = function () { io.observe(root); };
+      if (editor) observe(); else whenPageSettled(observe);
     } else {
-      go();
+      whenPageSettled(go);
     }
   }
 

@@ -15,6 +15,19 @@ export const VELOCITY_DECAY = 0.9;
 export const INITIAL_CAMERA_Z = 50;
 export const ITEMS_PER_CHUNK = 5;
 
+/**
+ * Is a tile at (x, y, z) in front of the camera and close enough to be seen soon?
+ * Tiles only load their texture once this is true, so big walls (thousands of
+ * posts) never download or decode more than what's around the viewer.
+ * Generous margins: the camera looks down -z with a 60° vertical field of view.
+ */
+export const isNearView = (x: number, y: number, z: number, camX: number, camY: number, camZ: number) => {
+  const ahead = camZ - z;
+  if (ahead < -20 || ahead > DEPTH_FADE_START + 60) return false;
+  const d = Math.max(ahead, 0);
+  return Math.abs(x - camX) < d * 1.6 + 60 && Math.abs(y - camY) < d * 0.8 + 60;
+};
+
 export const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 

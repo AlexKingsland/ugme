@@ -28,12 +28,14 @@ export type LoadedMedia = {
 const cache = new Map<string, Promise<LoadedMedia>>();
 
 // ── tiny concurrency queue ──────────────────────────────────────
+// Newest first: when the viewer flies through a big wall, the tiles that just came
+// into view load before the ones they've already passed.
 function makeQueue(limit: number) {
   let active = 0;
   const waiting: (() => void)[] = [];
   const next = () => {
     if (active >= limit) return;
-    const run = waiting.shift();
+    const run = waiting.pop();
     if (run) {
       active++;
       run();
@@ -297,6 +299,44 @@ async function load(item: MediaItem): Promise<LoadedMedia> {
   }
 }
 
+// ── keep GPU memory bounded: textures nobody is showing get freed, oldest first ──
+const MAX_CACHED = IS_TOUCH ? 90 : 160;
+const users = new Map<string, number>();
+const lastUsed = new Map<string, number>();
+let evictTimer: ReturnType<typeof setTimeout> | null = null;
+
+function evict() {
+  evictTimer = null;
+  if (cache.size <= MAX_CACHED) return;
+  const idle = [...cache.keys()]
+    .filter((id) => !users.get(id))
+    .sort((a, b) => (lastUsed.get(a) ?? 0) - (lastUsed.get(b) ?? 0));
+  for (const id of idle) {
+    if (cache.size <= MAX_CACHED) break;
+    const p = cache.get(id);
+    cache.delete(id);
+    loadedSync.delete(id);
+    lastUsed.delete(id);
+    p?.then((m) => m.texture.dispose()).catch(() => {});
+  }
+}
+
+/** A tile starts showing `item` — its texture stays loaded until released. */
+export function acquireMedia(item: MediaItem): Promise<LoadedMedia> {
+  users.set(item.id, (users.get(item.id) ?? 0) + 1);
+  lastUsed.set(item.id, performance.now());
+  return getMedia(item);
+}
+
+/** The tile is gone; the texture may be freed later if the cache is over budget. */
+export function releaseMediaItem(item: MediaItem) {
+  const n = (users.get(item.id) ?? 1) - 1;
+  if (n <= 0) users.delete(item.id);
+  else users.set(item.id, n);
+  lastUsed.set(item.id, performance.now());
+  if (!evictTimer) evictTimer = setTimeout(evict, 1000);
+}
+
 export function getMedia(item: MediaItem): Promise<LoadedMedia> {
   let p = cache.get(item.id);
   if (!p) {
@@ -336,10 +376,13 @@ function disposeAll() {
   for (const p of cache.values()) p.then((m) => m.texture.dispose()).catch(() => {});
   cache.clear();
   loadedSync.clear();
+  users.clear();
+  lastUsed.clear();
 }
 
 /**
- * Warm every item's texture before the wall is revealed, so tiles appear
+ * Warm the textures of the tiles the viewer sees first (the caller picks them),
+ * before the wall is revealed, so tiles appear
  * together instead of popping in one by one. Resolves once everything with a
  * ready-made thumbnail is loaded (fast), giving slower client-side video frame
  * grabs a short extra grace period — and never waits longer than `maxWaitMs`.
