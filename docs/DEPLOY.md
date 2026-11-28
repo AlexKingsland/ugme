@@ -84,6 +84,12 @@ Render should deploy (e.g. `main`).
 This sends the production URLs, webhooks, app proxy, theme block and checkout pixel to
 the **Social Wall** app. Install it on a development store and open it once.
 
+Run it again whenever `shopify.app.toml` changes (e.g. new webhook subscriptions such as
+the mandatory privacy webhooks — `customers/data_request`, `customers/redact`, `shop/redact`).
+
+Also set on Render: `SW_LEGAL_NAME`, `SW_ADDRESS`, `SW_PRIVACY_EMAIL` (shown in the
+customer Submission Terms) and `ALERT_EMAIL` (server errors are emailed there).
+
 ## 6. Friends testing
 
 Until the app is approved for the App Store it only installs on **development stores**:
@@ -92,8 +98,10 @@ Until the app is approved for the App Store it only installs on **development st
 2. Invite the friend as **staff** on that store.
 3. Install **Social Wall** there (Dev Dashboard → Social Wall → Install app → pick store).
 
-`BILLING_TEST=true` and `COUNT_TEST_ORDERS=true` keep upgrades as test charges and show
-test orders in Analytics. Set both to `false` before real merchants install.
+Development stores automatically get test charges and have their test orders counted in
+Analytics, so `BILLING_TEST` / `COUNT_TEST_ORDERS` stay `false`; real stores are charged.
+
+App Store submission checklist, listing copy and reviewer instructions: `docs/APP_STORE.md`.
 
 ---
 
