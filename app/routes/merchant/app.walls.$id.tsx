@@ -446,7 +446,7 @@ export default function WallCampaignEditor() {
             <Card>
               <BlockStack gap="300">
                 <Text as="h2" variant="headingMd">Products</Text>
-                <Text as="p" tone="subdued">Only customers who bought these can submit. Their videos link to the product they bought. Only products published to your Online Store can be picked.</Text>
+                <Text as="p" tone="subdued">Only customers who bought these can submit. Their posts link to the product they bought. Only products published to your Online Store can be picked.</Text>
                 <ChoiceList
                   title="Products"
                   titleHidden

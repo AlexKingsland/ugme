@@ -44,7 +44,8 @@ export const CSS = `
 .ugme-canvas__fsnote b{font-weight:700}
 .ugme-canvas__fsnote--hidden{opacity:0;transform:translate(-50%,-6px)}
 @keyframes ugme-note-in{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translateX(-50%)}}
-@media (max-width:640px){.ugme-canvas__fsnote{top:62px;max-width:calc(100% - 32px);border-radius:14px}}
+@media (max-width:640px){.ugme-canvas__fsnote{top:62px;max-width:calc(100% - 32px);border-radius:14px}
+  .ugme-canvas .ugme-canvas__chip{bottom:62px}}
 @media (prefers-reduced-motion:reduce){.ugme-canvas__exit,.ugme-canvas__fsnote{animation:none}}
 .ugme-canvas--full{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;z-index:2147483000}
 .ugme-canvas__gl{position:absolute!important;inset:0;width:100%;height:100%;touch-action:none}

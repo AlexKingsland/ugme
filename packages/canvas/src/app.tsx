@@ -525,10 +525,18 @@ export function UgmeCanvasApp({ options, root }: { options: CanvasOptions; root:
               </span>
             </button>
           )}
-          {full && (
+          {full && !selected && (
             <>
               <div className={`ugme-canvas__fsnote${fsNote ? "" : " ugme-canvas__fsnote--hidden"}`} role="status">
-                You’re in full screen · click <b>Exit</b> or press <b>Esc</b> to leave
+                {touch ? (
+                  <>
+                    You’re in full screen · tap <b>Exit</b> to leave
+                  </>
+                ) : (
+                  <>
+                    You’re in full screen · click <b>Exit</b> or press <b>Esc</b> to leave
+                  </>
+                )}
               </div>
               <button type="button" className="ugme-canvas__exit" onClick={leave}>
                 <CloseIcon />
