@@ -558,6 +558,16 @@ export function InfiniteScene({
   // Render at up to 2x pixel density (phones are 3x). The original 1.25x cap on
   // touch made every tile look soft on iPhones.
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  // Stop drawing while the wall is scrolled out of view — a page can have several
+  // walls, and each would otherwise keep rendering 60 frames a second off screen.
+  const [el, setEl] = React.useState<HTMLCanvasElement | null>(null);
+  const [onScreen, setOnScreen] = React.useState(true);
+  React.useEffect(() => {
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((entries) => setOnScreen(entries.some((e) => e.isIntersecting)), { rootMargin: "100px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [el]);
   return (
     <Canvas
       className="ugme-canvas__gl"
@@ -565,6 +575,8 @@ export function InfiniteScene({
       dpr={dpr}
       flat
       gl={{ antialias: false, powerPreference: "high-performance" }}
+      frameloop={onScreen ? "always" : "never"}
+      onCreated={({ gl }) => setEl(gl.domElement)}
     >
       <color attach="background" args={[background]} />
       <fog attach="fog" args={[background, 120, 320]} />
