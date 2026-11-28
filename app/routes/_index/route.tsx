@@ -22,9 +22,9 @@ export default function App() {
   return (
     <div className={styles.index}>
       <div className={styles.content}>
-        <h1 className={styles.heading}>A short heading about [your app]</h1>
+        <h1 className={styles.heading}>Social Wall</h1>
         <p className={styles.text}>
-          A tagline about [your app] that describes your value proposition.
+          Turn verified buyers' photos and videos into an interactive wall that sells your products.
         </p>
         {showForm && (
           <Form className={styles.form} method="post" action="/auth/login">
@@ -40,18 +40,19 @@ export default function App() {
         )}
         <ul className={styles.list}>
           <li>
-            <strong>Product feature</strong>. Some detail about your feature and
-            its benefit to your customer.
+            <strong>Verified buyers only</strong>. Every post comes from a customer who actually bought from you.
           </li>
           <li>
-            <strong>Product feature</strong>. Some detail about your feature and
-            its benefit to your customer.
+            <strong>A wall that sells</strong>. Shoppers explore real posts and add products to their cart right from them.
           </li>
           <li>
-            <strong>Product feature</strong>. Some detail about your feature and
-            its benefit to your customer.
+            <strong>You're in control</strong>. Approve every post, reward customers, and reuse posts with usage rights.
           </li>
         </ul>
+        <p className={styles.legal}>
+          <a href="/terms">Merchant Terms</a> · <a href="/privacy">Privacy Policy</a> ·{" "}
+          <a href="/content-policy">Copyright &amp; Content Policy</a> · <a href="/security">Security</a>
+        </p>
       </div>
     </div>
   );

@@ -9,7 +9,7 @@ Status as of Nov 27, 2026 (Partner Dashboard → Social Wall → Distribution �
 | Queries supported API versions | Done | — |
 | Requirement issues with configuration | Done | — |
 | Emergency contact | Done | — |
-| Listing content (English) | Started, incomplete | Paste the copy below, add screenshots + demo video, privacy policy URL |
+| Listing content (English) | Started, incomplete | Paste the copy below, add screenshots + demo video, privacy policy URL (https://social-wall.cloverkitstudio.com/privacy) |
 | Protected customer data request | Draft, 0 of 16 data-protection questions answered | Answer the questions (suggested answers below) and save |
 | Automated checks (install/auth, compliance webhooks, HMAC, TLS) | Not run | Deploy first (see "Before you press Run"), then Run — checks expire after 30 days, so do it last |
 | Capabilities / embedded app checks | Not started | Select capabilities: embedded app, theme app extension, app proxy, billing |
@@ -50,7 +50,15 @@ Social Wall collects photos and videos from customers who actually bought from y
 
 **Categories:** Marketing and conversion → Social proof (primary); Store design → Image gallery (secondary)
 
-**Support:** support email = the Cloverkit support address; privacy policy URL = the new social-wall.cloverkitstudio.com site (still to build — required before submitting)
+**Support:** support email = the Cloverkit support address
+**Privacy policy URL:** https://social-wall.cloverkitstudio.com/privacy
+
+**Public pages (served by the app itself — no separate website):**
+- Privacy Policy — https://social-wall.cloverkitstudio.com/privacy
+- Merchant Terms of Service (incl. data processing terms) — https://social-wall.cloverkitstudio.com/terms
+- Copyright & Content Policy — https://social-wall.cloverkitstudio.com/content-policy
+- Security & incident response — https://social-wall.cloverkitstudio.com/security
+Wording lives in `app/utils/legal-pages.ts`; company details come from `SW_LEGAL_NAME`, `SW_ADDRESS`, `SW_PRIVACY_EMAIL`.
 
 **Screenshots (1600×900, 3–6):**
 1. The wall on a storefront home page with a heading (desktop)
@@ -92,9 +100,9 @@ Requested access (already saved in the draft): Level 1 customer data (App functi
 | Question | Suggested answer | Why it's true for Social Wall |
 |---|---|---|
 | Process the minimum personal data? | Yes | Only email, Shopify customer ID, opt-in first name, and the products on their orders |
-| Tell merchants what you process and why? | Yes | Submission Terms (shown to merchants in wall setup) + privacy policy — **needs the privacy policy page** |
+| Tell merchants what you process and why? | Yes | Privacy Policy (/privacy) + Submission Terms shown in wall setup |
 | Limit use to that purpose? | Yes | Data is only used to run the wall and its emails; never sold or used to market Social Wall |
-| Privacy and data protection agreements with merchants? | Yes, once published | Covered by your merchant terms / DPA on the new site — **publish these first** |
+| Privacy and data protection agreements with merchants? | Yes | Merchant Terms section 5, "Data processing" (/terms) |
 | Respect customers' consent decisions? | Yes | Customers opt in to sharing and to showing their name; they can remove posts anytime |
 | Respect opt-out of data sale? | Yes | No personal data is sold |
 | Automated decision-making with legal effects? | Not applicable / Yes | No automated decisions — merchants approve every post |
@@ -106,14 +114,14 @@ Requested access (already saved in the draft): Level 1 customer data (App functi
 | Limit staff access? | Yes | Only you have access to Render, R2 and the database |
 | Strong staff passwords? | Yes | Use 2FA on Render, Cloudflare, Shopify Partners, GitHub |
 | Log access to personal data? | Yes | Render logs requests; server errors logged as JSON |
-| Security incident response policy? | Yes, once written | A one-page policy on the new site: how you detect, contain, notify merchants within 72h |
+| Security incident response policy? | Yes | /security — contain, assess, notify stores within 72h where required |
 
 Answer only what's true for your setup — these are your attestations.
 
 ---
 
 ## Still on you (no code)
-- Privacy policy, merchant terms/DPA, Copyright & Content Policy and incident policy pages on the new social-wall subdomain site
+- Lawyer review of the public pages (/privacy, /terms, /content-policy, /security) as well as the Submission Terms
 - Fill `SW_LEGAL_NAME`, `SW_ADDRESS`, `SW_PRIVACY_EMAIL`, `ALERT_EMAIL` on Render (and `.env` for dev)
 - Lawyer review of the Submission Terms
 - Resolve the organization's app submission limit

@@ -19,6 +19,7 @@ import {
   Icon,
   InlineGrid,
   CalloutCard,
+  FooterHelp,
 } from "@shopify/polaris";
 import { useState, useCallback, useEffect } from "react";
 import { authenticate } from "../../shopify.server";
@@ -400,6 +401,12 @@ export default function SettingsPage() {
 
       </Layout>
 
+      <FooterHelp>
+        <a href="/terms" target="_blank" rel="noopener">Merchant Terms</a> ·{" "}
+        <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a> ·{" "}
+        <a href="/content-policy" target="_blank" rel="noopener">Copyright &amp; Content Policy</a> ·{" "}
+        <a href="/security" target="_blank" rel="noopener">Security</a>
+      </FooterHelp>
     </Page>
   );
 }

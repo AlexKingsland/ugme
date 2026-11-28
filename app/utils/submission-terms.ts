@@ -135,10 +135,19 @@ export function fullTerms(vars: TermsVars, sw = socialWallDetails()): { intro: s
 /** HTML for the share page (every value escaped). */
 export function fullTermsHtml(vars: TermsVars, escape: (s: string) => string): string {
   const t = fullTerms(vars);
+  // Link the policies (served by the app: /privacy, /content-policy). Absolute URLs —
+  // this HTML is shown on the store's own domain through the app proxy.
+  const base = (process.env.SHOPIFY_APP_URL || "").replace(/\/+$/, "");
+  const linkify = (html: string) =>
+    base
+      ? html
+          .replace("Social Wall Privacy Policy", `<a href="${base}/privacy" target="_blank" rel="noopener">Social Wall Privacy Policy</a>`)
+          .replace("Copyright &amp; Content Policy", `<a href="${base}/content-policy" target="_blank" rel="noopener">Copyright &amp; Content Policy</a>`)
+      : html;
   const block = (b: TermsBlock) =>
     b.type === "p"
-      ? `<p style="margin: 0 0 8px;">${escape(b.text)}</p>`
-      : `<ul style="margin: 0 0 8px; padding-left: 18px; display: flex; flex-direction: column; gap: 4px;">${b.items.map((i) => `<li>${escape(i)}</li>`).join("")}</ul>`;
+      ? `<p style="margin: 0 0 8px;">${linkify(escape(b.text))}</p>`
+      : `<ul style="margin: 0 0 8px; padding-left: 18px; display: flex; flex-direction: column; gap: 4px;">${b.items.map((i) => `<li>${linkify(escape(i))}</li>`).join("")}</ul>`;
   return [
     `<div style="font-weight: 600; color: var(--ugme-fg); margin-bottom: 2px;">Submission Terms</div>`,
     `<div style="font-style: italic; margin-bottom: 10px;">Version ${escape(TERMS_VERSION)}</div>`,

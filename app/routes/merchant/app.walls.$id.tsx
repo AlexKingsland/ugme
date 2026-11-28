@@ -866,6 +866,12 @@ function TermsDetails({ terms }: { terms: { version: string; full: { intro: stri
                 )}
               </BlockStack>
             ))}
+            <Text as="p" variant="bodySm" tone="subdued">
+              Also see Social Wall's{" "}
+              <a href="/terms" target="_blank" rel="noopener">Merchant Terms</a>,{" "}
+              <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a> and{" "}
+              <a href="/content-policy" target="_blank" rel="noopener">Copyright &amp; Content Policy</a>.
+            </Text>
           </BlockStack>
         </div>
       )}
