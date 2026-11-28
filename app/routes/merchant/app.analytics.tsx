@@ -100,7 +100,7 @@ export default function Analytics() {
   const hasOrders = summary.trackingSince !== null;
 
   return (
-    <Page title="Analytics" subtitle="Sales your Social Walls drove" backAction={{ url: "/app" }}>
+    <Page title="Analytics" subtitle="Sales your Social Walls drove">
       <BlockStack gap="500">
         <InlineStack align="space-between" blockAlign="center">
           <Text as="p" variant="bodySm" tone="subdued">

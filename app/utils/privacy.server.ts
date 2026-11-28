@@ -20,7 +20,9 @@ function folderOf(contentUrl: string | null | undefined): string | null {
   const key = contentUrl ? extractKeyFromContentUrl(contentUrl) : null;
   if (!key || key === "pending") return null;
   const slash = key.lastIndexOf("/");
-  return slash > 0 ? key.slice(0, slash + 1) : null;
+  const folder = slash > 0 ? key.slice(0, slash + 1) : null;
+  // Only a per-submission folder (".../submissions/<id>/") is safe to delete as a whole
+  return folder && /\/submissions\/[^/]+\/$/.test(folder) ? folder : null;
 }
 
 async function findCustomers(shopId: string, ref: CustomerRef) {
@@ -35,8 +37,8 @@ async function findCustomers(shopId: string, ref: CustomerRef) {
   return prisma.customer.findMany({ where: { shopId, OR: or }, select: { id: true, email: true } });
 }
 
-/** Delete a submission's files (private + public copies). Never throws. */
-async function deleteSubmissionFiles(s: { contentUrl: string; thumbnailUrl: string | null }) {
+/** Delete a submission's files (upload, poster, and public copies). Never throws. */
+export async function deleteSubmissionFiles(s: { contentUrl: string; thumbnailUrl: string | null }) {
   for (const url of [s.contentUrl, s.thumbnailUrl]) {
     const folder = folderOf(url);
     if (folder) {

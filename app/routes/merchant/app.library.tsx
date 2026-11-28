@@ -32,7 +32,8 @@ import {
 import { useState, useCallback } from "react";
 import { authenticate } from "../../shopify.server";
 import prisma from "../../db.server";
-import { extractKeyFromContentUrl, getPresignedDownloadUrl, deleteObject } from "../../utils/r2.server";
+import { extractKeyFromContentUrl, getPresignedDownloadUrl } from "../../utils/r2.server";
+import { deleteSubmissionCompletely, deleteSubmissionFiles } from "../../utils/privacy.server";
 
 import { getPlan, type PlanTierKey } from "../../utils/plans.server";
 import { formatBytes } from "../../utils/format";
@@ -233,9 +234,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         reviewNote: reason || "Does not meet the requirements",
       },
     });
-    // Free the storage (same as rejecting from the detail page)
-    const rejectedKey = extractKeyFromContentUrl(target.contentUrl);
-    if (rejectedKey && rejectedKey !== "pending") await deleteObject(rejectedKey).catch(() => {});
+    // Free the storage (upload + poster), same as rejecting from the detail page
+    await deleteSubmissionFiles(target);
     await onSubmissionRemoved(target);
     return json({ success: true });
   }
@@ -261,15 +261,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     if (!submission || submission.campaign.shopId !== shop.id) {
       return json({ error: "Not found" }, { status: 404 });
     }
-    // Delete from R2
-    const r2Key = extractKeyFromContentUrl(submission.contentUrl);
-    if (r2Key && r2Key !== "pending") {
-      try { await deleteObject(r2Key); } catch (e) { console.error("[UGME] R2 delete failed:", e); }
-    }
-    // Delete associated rewards, then the submission
-    await prisma.reward.deleteMany({ where: { submissionId } });
-    await prisma.submission.delete({ where: { id: submissionId } });
-    await onSubmissionRemoved(submission);
+    // Files (upload, poster, public copies), the row (its reward cascades) and the wall
+    await deleteSubmissionCompletely(submissionId);
     return json({ success: true });
   }
 
@@ -352,19 +345,35 @@ export default function Library() {
   }, [submit]);
 
   const isPending = currentTab === "pending";
+  // Approved files shown on this page (pending ones can't be downloaded)
+  const downloadable = items.filter((i) => i.status === "APPROVED" && i.downloadUrl);
+  const downloadAll = useCallback((list: typeof items) => {
+    const files = list.filter((i) => i.status === "APPROVED" && i.downloadUrl);
+    if (files.length > 20 && !confirm(`Download ${files.length} files? Your browser may ask to allow multiple downloads.`)) return;
+    // One at a time, a moment apart, so the browser doesn't drop any
+    files.forEach((f, n) =>
+      setTimeout(() => {
+        const a = document.createElement("a");
+        a.href = f.downloadUrl!;
+        a.download = "";
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.click();
+      }, n * 600),
+    );
+  }, []);
 
   return (
     <Page
-      backAction={{ content: "Dashboard", url: "/app" }}
       title="Submissions"
       secondaryActions={
         !isPending && selectedAssets.size > 0
-          ? [{ content: `Export selected (${selectedAssets.size})` }]
+          ? [{ content: `Download selected (${selectedAssets.size})`, onAction: () => downloadAll(items.filter((i) => selectedAssets.has(i.id))) }]
           : []
       }
       primaryAction={
-        !isPending && items.length > 0
-          ? { content: "Download all" }
+        !isPending && downloadable.length > 0
+          ? { content: downloadable.length > 1 ? `Download all (${downloadable.length})` : "Download", onAction: () => downloadAll(downloadable) }
           : undefined
       }
     >

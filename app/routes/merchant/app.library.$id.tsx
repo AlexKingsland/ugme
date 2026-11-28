@@ -1,7 +1,8 @@
 import { json } from "@remix-run/node";
 import type { LoaderFunctionArgs, ActionFunctionArgs } from "@remix-run/node";
 import { useLoaderData, useSubmit, useNavigation, useActionData, useFetcher } from "@remix-run/react";
-import { extractKeyFromContentUrl, getPresignedDownloadUrl, deleteObject } from "../../utils/r2.server";
+import { extractKeyFromContentUrl, getPresignedDownloadUrl } from "../../utils/r2.server";
+import { deleteSubmissionCompletely, deleteSubmissionFiles } from "../../utils/privacy.server";
 import {
   Page,
   Layout,
@@ -219,19 +220,17 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       },
     });
 
-    // Delete the file from R2 to free storage
-    const r2Key = extractKeyFromContentUrl(submission.contentUrl);
-    if (r2Key) {
-      try {
-        await deleteObject(r2Key);
-      } catch (err) {
-        console.error("[UGME] R2 delete error on reject:", err);
-        // Non-fatal — submission is still rejected even if R2 delete fails
-      }
-    }
+    // Delete the files (upload + poster) to free storage
+    await deleteSubmissionFiles(submission);
 
     await onSubmissionRemoved({ contentUrl: submission.contentUrl, thumbnailUrl: submission.thumbnailUrl, campaignId: submission.campaignId });
     return json({ success: true, action: "denied" });
+  }
+
+  if (actionType === "delete") {
+    // Takes it off the wall, deletes the files and frees the slot (a sent reward stays sent)
+    await deleteSubmissionCompletely(submission.id);
+    return json({ success: true, action: "deleted" });
   }
 
   return json({ error: "Unknown action" }, { status: 400 });
@@ -301,6 +300,32 @@ export default function SubmissionDetail() {
   const isPending = submission.status === "PENDING";
   const rewardText = submission.rewardLabel;
 
+  const handleDelete = useCallback(() => {
+    const onWall = submission.status === "APPROVED";
+    if (
+      !confirm(
+        onWall
+          ? "Delete this post? It comes off your wall right away and the file is deleted. This can't be undone."
+          : "Delete this submission? The file is deleted and this can't be undone.",
+      )
+    )
+      return;
+    const formData = new FormData();
+    formData.set("_action", "delete");
+    submit(formData, { method: "post" });
+  }, [submit, submission.status]);
+
+  // Deleted → back to the list
+  if (actionData?.action === "deleted") {
+    return (
+      <Page backAction={{ content: "Submissions", url: "/app/library?tab=approved" }} title="Deleted">
+        <Banner tone="success" action={{ content: "Back to submissions", url: "/app/library?tab=approved" }}>
+          The post was deleted{submission.status === "APPROVED" ? " and taken off your wall" : ""}.
+        </Banner>
+      </Page>
+    );
+  }
+
   return (
     <Page
       backAction={{ content: "Submissions", url: "/app/library" }}
@@ -310,7 +335,10 @@ export default function SubmissionDetail() {
           {isPending ? "DECIDE" : submission.status}
         </Badge>
       }
-      secondaryActions={nextPendingId ? [{ content: "Next in queue ›", url: `/app/library/${nextPendingId}` }] : []}
+      secondaryActions={[
+        ...(!isPending ? [{ content: submission.status === "APPROVED" ? "Delete post" : "Delete", destructive: true, onAction: handleDelete, disabled: isActing }] : []),
+        ...(nextPendingId ? [{ content: "Next in queue ›", url: `/app/library/${nextPendingId}` }] : []),
+      ]}
     >
       {actionData?.error && (
         <Box paddingBlockEnd="400">
