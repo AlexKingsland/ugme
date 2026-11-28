@@ -175,21 +175,38 @@ export async function buildWallPayload(shopId: string, wallId: string, opts: { p
   return { wall, items, generatedAt: new Date().toISOString() };
 }
 
+// The /canvas endpoint is the fallback when a wall's CDN copy can't be read. Under load
+// (many shoppers at once) the same JSON is built over and over — keep it for a few seconds.
+const CANVAS_CACHE_MS = Number(process.env.CANVAS_CACHE_MS ?? 20_000); // tests set 0
+const canvasCache = new Map<string, { body: string; at: number; walls: string[] }>();
+
+/** Drop cached /canvas responses for a wall (after approvals, removals, edits). */
+export function invalidateCanvasCache(campaignId?: string | null) {
+  for (const [k, v] of canvasCache) if (!campaignId || v.walls.includes(campaignId) || !v.walls.length) canvasCache.delete(k);
+}
+
 export async function canvasJsonResponse(shopId: string, url: URL): Promise<Response> {
   // New: one wall campaign per block (?wall=<id>). Legacy: ?campaigns=a,b
   const wallId = (url.searchParams.get("wall") || "").trim();
   const productId = productGid(url.searchParams.get("product"));
+  const campaigns = url.searchParams.get("campaigns") || "";
+  const key = `${shopId}|${wallId}|${campaigns}|${productId ?? ""}`;
+  const now = Date.now();
+  const cached = canvasCache.get(key);
+  const headers = {
+    "Content-Type": "application/json; charset=utf-8",
+    // short cache: approvals show up within a minute
+    "Cache-Control": "public, max-age=60",
+  };
+  if (cached && now - cached.at < CANVAS_CACHE_MS) return new Response(cached.body, { headers });
   try {
     const payload = wallId
       ? await buildWallPayload(shopId, wallId, { productId })
-      : { wall: null, items: await getCanvasMedia(shopId, (url.searchParams.get("campaigns") || "").split(","), { productId }) };
-    return new Response(JSON.stringify(payload), {
-      headers: {
-        "Content-Type": "application/json; charset=utf-8",
-        // short cache: approvals show up within a minute
-        "Cache-Control": "public, max-age=60",
-      },
-    });
+      : { wall: null, items: await getCanvasMedia(shopId, campaigns.split(","), { productId }) };
+    const body = JSON.stringify(payload);
+    if (canvasCache.size > 500) canvasCache.clear();
+    canvasCache.set(key, { body, at: now, walls: wallId ? [wallId] : campaigns.split(",").map((c) => c.trim()).filter(Boolean) });
+    return new Response(body, { headers });
   } catch (err) {
     console.error("[canvas] failed to load media", err);
     return new Response(JSON.stringify({ items: [], error: "failed" }), {

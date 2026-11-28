@@ -72,7 +72,8 @@ export async function unpublishSubmissionMedia(s: MediaRow): Promise<void> {
 /** Rewrite public/walls/<id>.json from the database. */
 export async function rebuildWallJson(campaignId: string): Promise<void> {
   if (!publicMediaBase()) return;
-  const { buildWallPayload } = await import("./canvas.server");
+  const { buildWallPayload, invalidateCanvasCache } = await import("./canvas.server");
+  invalidateCanvasCache(campaignId);
   const c = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { shopId: true } });
   if (!c) {
     await deleteObject(wallJsonKey(campaignId)).catch(() => {});
@@ -84,7 +85,9 @@ export async function rebuildWallJson(campaignId: string): Promise<void> {
 
 /** Fire-and-forget-safe refresh after anything that changes what a wall shows. Never throws. */
 export async function refreshWall(campaignId: string | null | undefined): Promise<void> {
-  if (!campaignId || !publicMediaBase()) return;
+  if (!campaignId) return;
+  (await import("./canvas.server")).invalidateCanvasCache(campaignId);
+  if (!publicMediaBase()) return;
   try {
     await rebuildWallJson(campaignId);
   } catch (err) {

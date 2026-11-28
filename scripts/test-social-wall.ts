@@ -35,6 +35,7 @@ process.env.SHOPIFY_API_SECRET = "test-secret";
 process.env.SHOPIFY_APP_URL ||= "https://localhost:3458";
 process.env.SCOPES ||= "read_customers,read_orders,read_products,read_themes,write_metaobjects,write_metaobject_definitions,write_discounts,write_store_credit_account_transactions";
 process.env.RESEND_API_KEY = ""; // preview mode — never send real email from tests
+process.env.CANVAS_CACHE_MS = "0"; // the tests change walls straight in the database
 
 const dir = mkdtempSync(join(tmpdir(), "social-wall-test-"));
 process.env.EMAIL_PREVIEW_DIR = join(dir, "emails");
