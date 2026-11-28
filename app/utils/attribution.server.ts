@@ -11,6 +11,7 @@ import {
   type OrderLine,
   type SeenEntry,
 } from "./attribution";
+import { isDevelopmentStore } from "./dev-store.server";
 
 /**
  * Sales attribution storage + reporting.
@@ -27,7 +28,7 @@ const PIXEL_REPORT_WINDOW_MS = 6 * 60 * 60 * 1000;
 const PIXEL_VIEW_TTL_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Test orders count in development, and in production while COUNT_TEST_ORDERS=true
+ * Test orders count in development, on development stores, and in production while COUNT_TEST_ORDERS=true
  * (beta on development stores, which only take test orders). Off for real merchants.
  */
 export const COUNT_TEST_ORDERS = process.env.NODE_ENV !== "production" || process.env.COUNT_TEST_ORDERS === "true";
@@ -187,7 +188,8 @@ export async function recordOrder(shopDomain: string, payload: unknown) {
 
   const posts = await loadPosts(shop.id, parsed.lines.map((l) => l.submissionId));
   const lines = verifyLines(parsed.lines, posts);
-  const counted = COUNT_TEST_ORDERS || !parsed.test;
+  // Test orders count on development stores (that's all they have), never on real stores
+  const counted = COUNT_TEST_ORDERS || !parsed.test || (await isDevelopmentStore(shopDomain));
 
   try {
     await prisma.$transaction(async (tx) => {

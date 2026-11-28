@@ -17,6 +17,7 @@ import {
   InlineGrid,
 } from "@shopify/polaris";
 import { authenticate } from "../../shopify.server";
+import { isDevelopmentStore } from "../../utils/dev-store.server";
 import prisma from "../../db.server";
 import { checkStorageLimit, checkSubmissionLimit } from "../../utils/plans.server";
 import { formatBytes } from "../../utils/format";
@@ -139,9 +140,12 @@ export const action = async ({ request }: ActionFunctionArgs) => {
             },
           ],
           returnUrl: `https://${session.shop}/admin/apps/${process.env.SHOPIFY_API_KEY}/app/settings/billing?charge_activated=true&plan=${targetPlan}`,
-          // Test charges in dev, and in production while BILLING_TEST=true (beta on
-          // development stores, which can only take test charges)
-          test: process.env.NODE_ENV !== "production" || process.env.BILLING_TEST === "true",
+          // Test charges in dev, on development stores (they can only take test
+          // charges), and anywhere while BILLING_TEST=true. Real stores pay for real.
+          test:
+            process.env.NODE_ENV !== "production" ||
+            process.env.BILLING_TEST === "true" ||
+            (await isDevelopmentStore(session.shop, admin.graphql)),
         },
       },
     );

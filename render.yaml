@@ -4,7 +4,8 @@
 # Scaling later = change a plan below (or in the dashboard) and sync:
 #   web:      0.5c-512mb ($7) → 1c-2g ($25) → 2c-4g ($85) …   numInstances for more copies
 #   database: 0.1c-256mb ($6) → 0.5c-1g ($19) → 1c-2g ($40) …  + storage (diskSizeGB) at $0.30/GB
-# Also raise FALLBACK_UPLOAD_MAX_MB / FALLBACK_UPLOAD_CONCURRENCY on a bigger server.
+# Also raise FALLBACK_UPLOAD_MAX_MB / FALLBACK_UPLOAD_CONCURRENCY on a bigger server,
+# and NODE_OPTIONS=--max-old-space-size (Dockerfile, ~75% of the plan's memory).
 
 services:
   - type: web
@@ -56,12 +57,12 @@ services:
         sync: false
       - key: SW_PRIVACY_EMAIL
         sync: false
-      # Beta on development stores: test charges + count test orders in analytics.
-      # Set both to "false" before real merchants install from the App Store.
+      # Development stores automatically get test charges and counted test orders.
+      # Set these to "true" only to force test mode for every store.
       - key: BILLING_TEST
-        value: "true"
+        value: "false"
       - key: COUNT_TEST_ORDERS
-        value: "true"
+        value: "false"
       # Uploads that fall back through this server (networks that block R2)
       # Order records for sales analytics are kept this many days (daily totals forever)
       - key: ORDER_RETENTION_DAYS
@@ -70,6 +71,9 @@ services:
         value: "50"
       - key: FALLBACK_UPLOAD_CONCURRENCY
         value: "2"
+      # Where server errors are emailed (rate-limited). Leave empty to only log them.
+      - key: ALERT_EMAIL
+        sync: false
       # Optional: "store.myshopify.com:you@example.com,…" may post more than once per wall
       - key: TEST_SUBMITTERS
         sync: false

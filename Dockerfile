@@ -22,6 +22,9 @@ FROM node:22-alpine
 RUN apk add --no-cache openssl
 WORKDIR /app
 ENV NODE_ENV=production
+# Keep Node's heap inside the 512 MB instance so it collects garbage instead of
+# being killed. Raise with the plan (about 75% of the instance's memory).
+ENV NODE_OPTIONS=--max-old-space-size=384
 
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules

@@ -7,6 +7,17 @@ import {
 } from "@remix-run/node";
 import { isbot } from "isbot";
 import { addDocumentResponseHeaders } from "./shopify.server";
+import { installProcessErrorHandlers, reportError } from "./utils/error-alerts.server";
+
+installProcessErrorHandlers();
+
+/** Loader/action/render errors (Remix calls this for every unexpected server error). */
+export function handleError(error: unknown, { request }: { request: Request }) {
+  if (request.signal.aborted) return; // the browser went away — not a bug
+  if (error instanceof Response) return; // thrown redirects / auth responses
+  const url = new URL(request.url);
+  reportError(error, { method: request.method, path: url.pathname, shop: url.searchParams.get("shop") ?? "" });
+}
 
 export const streamTimeout = 5000;
 
@@ -47,7 +58,7 @@ export default async function handleRequest(
         },
         onError(error) {
           responseStatusCode = 500;
-          console.error(error);
+          reportError(error, { source: "render", path: new URL(request.url).pathname });
         },
       }
     );
