@@ -19,7 +19,9 @@ import { PROXY_BASE } from "./proxy-path";
 import { publicUrlForKey, wallJsonUrl } from "./public-media.server";
 
 export const CANVAS_METAOBJECT_TYPE = "$app:ugme_campaign";
-const MAX_ITEMS = 300;
+// Newest posts a wall shows. The wall only loads the tiles near the viewer, so this
+// only sizes the wall's JSON (~350 B a post, gzipped to ~20%).
+const MAX_ITEMS = 1000;
 
 export type CanvasProduct = { id: string; title: string; handle: string | null; imageUrl: string | null };
 
