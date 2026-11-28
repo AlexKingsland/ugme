@@ -85,6 +85,10 @@ async function fetchMedia(options: CanvasOptions): Promise<MediaResponse> {
   return (await res.json()) as MediaResponse;
 }
 
+// Reveal once this many of the most visible tiles are ready, or after this long
+const REVEAL_AFTER_TILES = 20;
+const REVEAL_MAX_WAIT_MS = 1200;
+
 export function UgmeCanvasApp({ options, root }: { options: CanvasOptions; root: HTMLElement }) {
   const [state, setState] = React.useState<LoadState>(
     options.media ? { status: "ready", media: options.media } : { status: "loading" },
@@ -201,22 +205,29 @@ export function UgmeCanvasApp({ options, root }: { options: CanvasOptions; root:
     };
   }, [state.status, hideBlock, root]);
 
-  // ── preload the thumbnails the viewer sees first, then reveal the wall in one go ──
-  // (the rest load as the viewer moves — big walls never load everything)
+  // ── reveal fast: wait only for the biggest, closest tiles (or ~1 s), then show the
+  // wall; every other tile fades in as it arrives. Big walls never load everything.
   React.useEffect(() => {
     if (state.status !== "ready" || !state.media.length) return;
     let alive = true;
     const media = state.media;
-    const first = new Map<string, MediaItem>();
+    const best = new Map<string, { item: MediaItem; score: number }>();
     for (const o of CHUNK_OFFSETS) {
       if (o.dist > RENDER_DISTANCE) continue;
       for (const p of generateChunkPlanesCached(o.dx, o.dy, o.dz)) {
-        if (!isNearView(p.position.x, p.position.y, p.position.z, 0, 0, INITIAL_CAMERA_Z)) continue;
+        const { x, y, z } = p.position;
+        if (!isNearView(x, y, z, 0, 0, INITIAL_CAMERA_Z)) continue;
         const item = media[p.mediaIndex % media.length];
-        if (item) first.set(item.id, item);
+        if (!item) continue;
+        // Closer (bigger on screen) and more central tiles first
+        const ahead = Math.max(INITIAL_CAMERA_Z - z, 1);
+        const score = ahead + Math.hypot(x, y) * 0.5;
+        const prev = best.get(item.id);
+        if (!prev || score < prev.score) best.set(item.id, { item, score });
       }
     }
-    preloadMedia([...first.values()].slice(0, 200), (loaded, total) => alive && setProgress({ loaded, total })).then(
+    const first = [...best.values()].sort((a, b) => a.score - b.score).map((v) => v.item);
+    preloadMedia(first.slice(0, REVEAL_AFTER_TILES), (loaded, total) => alive && setProgress({ loaded, total }), REVEAL_MAX_WAIT_MS).then(
       () => alive && setRevealed(true),
     );
     return () => {
@@ -414,7 +425,7 @@ export function UgmeCanvasApp({ options, root }: { options: CanvasOptions; root:
         <InfiniteScene media={state.media} background={background} handlers={handlers} />
       )}
 
-      {(state.status === "loading" || (state.status === "ready" && state.media.length > 0 && !revealed)) && (
+      {(state.status === "loading" || (state.status === "ready" && state.media.length > 0 && !revealed && entered)) && (
         <div className="ugme-canvas__state">
           <div className="ugme-canvas__loading">
             <span className="ugme-canvas__spinner" />
@@ -492,9 +503,10 @@ export function UgmeCanvasApp({ options, root }: { options: CanvasOptions; root:
         </div>
       )}
 
-      {state.status === "ready" && state.media.length > 0 && revealed && (
+      {state.status === "ready" && state.media.length > 0 && (
         <>
-          {isSample || belowNote ? (
+          {/* The invitation (heading + Enter) shows right away; tiles fade in behind it */}
+          {!revealed ? null : isSample || belowNote ? (
             <div className="ugme-canvas__chip ugme-canvas__chip--sample">
               {isSample
                 ? "Sample posts · only you see these, in the theme editor"
