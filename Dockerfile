@@ -19,7 +19,8 @@ RUN npm prune --omit=dev --no-audit --no-fund
 
 # ── runtime ──────────────────────────────────────────────────────
 FROM node:22-alpine
-RUN apk add --no-cache openssl
+# ffmpeg: posters for videos uploaded without one (app/utils/poster.server.ts)
+RUN apk add --no-cache openssl ffmpeg
 WORKDIR /app
 ENV NODE_ENV=production
 # Keep Node's heap inside the 512 MB instance so it collects garbage instead of

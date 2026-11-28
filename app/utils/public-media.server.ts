@@ -99,6 +99,8 @@ export async function refreshWall(campaignId: string | null | undefined): Promis
 export async function onSubmissionApproved(submissionId: string): Promise<void> {
   if (!publicMediaBase()) return;
   try {
+    // Videos uploaded without a poster get one now, so shoppers never download the video for a tile
+    await (await import("./poster.server")).ensureVideoPoster(submissionId);
     const s = await prisma.submission.findUnique({ where: { id: submissionId }, select: { contentUrl: true, thumbnailUrl: true, campaignId: true } });
     if (!s) return;
     await publishSubmissionMedia(s);

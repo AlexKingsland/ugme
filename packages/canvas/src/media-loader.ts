@@ -275,22 +275,15 @@ async function load(item: MediaItem): Promise<LoadedMedia> {
   try {
     let canvas: HTMLCanvasElement;
     const imgUrl = isVideo ? item.thumb : item.thumb || item.src;
-    if (imgUrl) {
-      const img = await imageQueue(() => loadImage(imgUrl));
-      canvas = drawToCanvas(img, img.naturalWidth, img.naturalHeight, isVideo);
-    } else {
-      canvas = await videoQueue(() =>
-        grabVideoFrame(item.src).catch(async (err) => {
-          // Stale non-CORS copy in the HTTP cache: re-fetch bypassing it. Only for
-          // CORS-type failures, and never on phones (would download the whole file).
-          const msg = String(err?.message || err);
-          const corsLike = msg.includes("CORS") || msg.includes("video error");
-          if (!corsLike || isMobile()) throw err;
-          console.warn("[ugme-canvas] poster retry without cache", err);
-          return grabVideoFrameUncached(item.src);
-        }),
-      );
+    if (!imgUrl) {
+      // A video with no poster: show a placeholder tile with a play badge. Never pull
+      // frames from the video itself — that downloads megabytes per tile for every
+      // shopper (the server makes the missing poster when the post is approved).
+      const canvas = placeholderCanvas(item);
+      return { canvas, texture: toTexture(canvas), aspect: canvas.width / canvas.height, failed: false };
     }
+    const img = await imageQueue(() => loadImage(imgUrl));
+    canvas = drawToCanvas(img, img.naturalWidth, img.naturalHeight, isVideo);
     return { canvas, texture: toTexture(canvas), aspect: canvas.width / canvas.height, failed: false };
   } catch (err) {
     console.warn("[ugme-canvas]", err);
