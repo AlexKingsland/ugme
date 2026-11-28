@@ -32,6 +32,7 @@
     "db:verify-import": "node --env-file=.env --import tsx scripts/verify-import.ts",
     "test:sales": "node --env-file=.env --import tsx scripts/test-attribution.ts",
     "test:wall": "node --env-file=.env --import tsx scripts/test-social-wall.ts",
+    "test:privacy": "node --env-file=.env --import tsx scripts/test-privacy.ts",
     "test:emails": "node --import tsx scripts/check-email-templates.ts",
     "test:providers": "node --env-file=.env --import tsx scripts/parity/provider-parity.ts --mode adapter --compare scripts/parity/provider-parity.snapshot.json"
   },

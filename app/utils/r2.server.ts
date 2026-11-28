@@ -2,6 +2,8 @@ import {
   S3Client,
   PutObjectCommand,
   DeleteObjectCommand,
+  DeleteObjectsCommand,
+  ListObjectsV2Command,
   GetObjectCommand,
   HeadObjectCommand,
   CreateMultipartUploadCommand,
@@ -19,7 +21,9 @@ const R2_BUCKET_NAME = process.env.R2_BUCKET_NAME || "ugme-dev";
 
 const r2Client = new S3Client({
   region: "auto",
-  endpoint: `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+  // R2_ENDPOINT overrides the bucket host (the test suites point it at a local S3 stand-in)
+  endpoint: process.env.R2_ENDPOINT || `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+  forcePathStyle: !!process.env.R2_ENDPOINT,
   credentials: {
     accessKeyId: R2_ACCESS_KEY_ID,
     secretAccessKey: R2_SECRET_ACCESS_KEY,
@@ -110,6 +114,30 @@ export async function deleteObject(key: string): Promise<void> {
   });
 
   await r2Client.send(command);
+}
+
+/**
+ * Delete every object whose key starts with `prefix` (e.g. a whole shop's folder).
+ * Returns how many objects were deleted. Refuses an empty or too-short prefix.
+ */
+export async function deletePrefix(prefix: string): Promise<number> {
+  if (!prefix || prefix.length < 5 || !prefix.endsWith("/")) throw new Error(`Refusing to delete prefix "${prefix}"`);
+  let deleted = 0;
+  let token: string | undefined;
+  do {
+    const page = await r2Client.send(
+      new ListObjectsV2Command({ Bucket: R2_BUCKET_NAME, Prefix: prefix, ContinuationToken: token, MaxKeys: 1000 }),
+    );
+    const keys = (page.Contents ?? []).map((o) => o.Key).filter((k): k is string => !!k);
+    if (keys.length) {
+      await r2Client.send(
+        new DeleteObjectsCommand({ Bucket: R2_BUCKET_NAME, Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true } }),
+      );
+      deleted += keys.length;
+    }
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
+  return deleted;
 }
 
 /**
