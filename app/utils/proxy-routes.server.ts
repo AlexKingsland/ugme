@@ -22,6 +22,7 @@ import { parseProducts, verifyBuyer, wallRewardOffer, hasReward, type BuyerCheck
 import { checkPlanGates, type PlanTierKey } from "./plans.server";
 import { canvasJsonResponse } from "./canvas.server";
 import { refreshWall } from "./public-media.server";
+import { stripVideoLocationSource } from "./video-location";
 
 /**
  * App Proxy catch-all route.
@@ -981,6 +982,8 @@ export function renderSubmitPage({
           c.toBlob(function(b) { b ? resolve(b) : reject(new Error('encode failed')); }, 'image/jpeg', 0.9);
         });
       }
+      // Removes where a video was filmed (GPS) before upload — shared with app/utils/video-location.ts
+      ${stripVideoLocationSource()}
       async function heicToJpeg(file) {
         if (window.createImageBitmap) {
           try { return await bitmapToJpeg(await createImageBitmap(file)); } catch (e) { /* no native HEIC support */ }
@@ -1051,6 +1054,22 @@ export function renderSubmitPage({
             file = jpg;
           } catch (e) {
             console.warn('[social-wall] could not clean photo metadata', e);
+          }
+          converting = false;
+        } else if ((file.type || '').indexOf('video') === 0 || /[.](mp4|mov|m4v|3gp)$/i.test(file.name || '')) {
+          // Remove location data (GPS) from the video's metadata before upload
+          converting = true;
+          updateSubmitState();
+          try {
+            const clean = await stripVideoLocation(file);
+            if (clean !== file) {
+              const dt = new DataTransfer();
+              dt.items.add(clean);
+              fileInput.files = dt.files;
+              file = clean;
+            }
+          } catch (e) {
+            console.warn('[social-wall] could not clean video metadata', e);
           }
           converting = false;
         }

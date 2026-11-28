@@ -16,6 +16,7 @@ import { completeBrandUpload, createBrandUpload, BRAND_MAX_BYTES } from "../../u
 import { mediaUrlsFor } from "../../utils/submission-media.server";
 import { extractKeyFromContentUrl, getPresignedDownloadUrl } from "../../utils/r2.server";
 import { formatBytes } from "../../utils/format";
+import { stripVideoLocation } from "../../utils/video-location";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const { session, redirect } = await authenticate.admin(request);
@@ -204,6 +205,7 @@ export default function BrandPosts() {
         let file: File;
         try {
           file = await toJpegIfHeic(files[i]);
+          file = await stripVideoLocation(file).catch(() => file); // drop where the video was filmed
         } catch {
           throw new Error("convert");
         }
