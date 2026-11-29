@@ -134,3 +134,21 @@ export async function deleteBrandPosts(shop: { id: string }, campaignId: string,
   for (const s of mine) if (await deleteSubmissionCompletely(s.id)) n++;
   return n;
 }
+
+/**
+ * Change the caption and linked products on all of the store's own posts on one wall
+ * (what "Save" does when the merchant edits them). Returns how many posts changed.
+ */
+export async function updateBrandPosts(shop: { id: string }, campaignId: string, edit: { caption: string; productIds: string[] }): Promise<number> {
+  const campaign = await prisma.campaign.findFirst({ where: { id: campaignId, shopId: shop.id }, select: { id: true, products: true } });
+  if (!campaign) return 0;
+  const wanted = new Set(edit.productIds);
+  const products = parseProducts(campaign.products).filter((p) => wanted.has(p.id));
+  const res = await prisma.submission.updateMany({
+    where: { campaignId: campaign.id, fromBrand: true },
+    data: { description: String(edit.caption || "").trim().slice(0, CAPTION_MAX) || null, products: JSON.stringify(products) },
+  });
+  const { refreshWall } = await import("./public-media.server");
+  await refreshWall(campaign.id);
+  return res.count;
+}

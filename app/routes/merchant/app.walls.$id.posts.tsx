@@ -12,7 +12,7 @@ import { authenticate } from "../../shopify.server";
 import prisma from "../../db.server";
 import { parseProducts, contentWord } from "../../utils/wall-campaigns";
 import { checkStorageLimit, checkSubmissionLimit, getPlan, type PlanTierKey } from "../../utils/plans.server";
-import { completeBrandUpload, createBrandUpload, deleteBrandPosts, BRAND_MAX_BYTES } from "../../utils/brand-posts.server";
+import { completeBrandUpload, createBrandUpload, deleteBrandPosts, updateBrandPosts, BRAND_MAX_BYTES } from "../../utils/brand-posts.server";
 import { mediaUrlsFor } from "../../utils/submission-media.server";
 import { extractKeyFromContentUrl, getPresignedDownloadUrl } from "../../utils/r2.server";
 import { formatBytes } from "../../utils/format";
@@ -32,7 +32,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
       where: { campaignId: c.id, fromBrand: true, status: "APPROVED" },
       orderBy: { createdAt: "desc" },
       take: 60,
-      select: { id: true, contentType: true, contentUrl: true, thumbnailUrl: true, description: true, createdAt: true, status: true },
+      select: { id: true, contentType: true, contentUrl: true, thumbnailUrl: true, description: true, products: true, createdAt: true, status: true },
     }),
   ]);
   return json({
@@ -51,7 +51,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
       posts.map(async (p) => {
         const key = p.thumbnailUrl ? extractKeyFromContentUrl(p.thumbnailUrl) : null;
         const thumb = key ? await getPresignedDownloadUrl(key, 15 * 60).catch(() => null) : p.contentType === "PHOTO" ? (await mediaUrlsFor(p)).viewUrl : null;
-        return { id: p.id, contentType: p.contentType, thumb, caption: p.description };
+        return { id: p.id, contentType: p.contentType, thumb, caption: p.description, productIds: parseProducts(p.products).map((x) => x.id) };
       }),
     ),
   });
@@ -77,6 +77,10 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
         durationSecs: Number(body.durationSecs || 0),
       }),
     );
+  }
+  if (body.intent === "update") {
+    const productIds = Array.isArray(body.productIds) ? body.productIds.map(String) : [];
+    return json({ ok: true, updated: await updateBrandPosts(shop, params.id!, { caption: String(body.caption || ""), productIds }) });
   }
   if (body.intent === "delete") {
     const ids = Array.isArray(body.ids) ? body.ids.map(String) : [];
@@ -203,8 +207,20 @@ export default function BrandPosts() {
       return ps.filter((p) => p.id !== id);
     });
   }, []);
-  const [caption, setCaption] = useState("");
-  const [productIds, setProductIds] = useState<string[]>(wall.products.length === 1 ? [wall.products[0].id] : []);
+  // Caption + linked products are shared by your posts on this wall; start from what they have now
+  const initialCaption = posts.length && posts.every((p) => (p.caption || "") === (posts[0].caption || "")) ? posts[0].caption || "" : "";
+  const sameProducts = posts.length > 0 && posts.every((p) => [...p.productIds].sort().join() === [...posts[0].productIds].sort().join());
+  const initialProducts = sameProducts ? posts[0].productIds : wall.products.length === 1 ? [wall.products[0].id] : [];
+  const initialKey = `${initialCaption}|${[...initialProducts].sort().join()}`;
+  const [caption, setCaption] = useState(initialCaption);
+  const [productIds, setProductIds] = useState<string[]>(initialProducts);
+  // After a save the loader returns the new values — start from them again
+  useEffect(() => {
+    setCaption(initialCaption);
+    setProductIds(initialProducts);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialKey]);
+  const detailsChanged = posts.length > 0 && (caption.trim() !== initialCaption.trim() || [...productIds].sort().join() !== [...initialProducts].sort().join());
   const [jobs, setJobs] = useState<Job[]>([]);
   const busy = jobs.some((j) => j.state === "uploading" || j.state === "waiting");
   const accept = wall.contentType === "VIDEO" ? "video/*" : wall.contentType === "PHOTO" ? "image/*,.heic,.heif" : "video/*,image/*,.heic,.heif";
@@ -245,7 +261,6 @@ export default function BrandPosts() {
         update(i, { state: "error", error: ERRORS[code] || ERRORS.upload_failed });
       }
     }
-    setCaption("");
     revalidator.revalidate();
   }, [caption, productIds, post, revalidator]);
 
@@ -253,17 +268,23 @@ export default function BrandPosts() {
   const [removing, setRemoving] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const dirty = pending.length > 0 || removing.length > 0;
+  const dirty = pending.length > 0 || removing.length > 0 || detailsChanged;
   const discard = useCallback(() => {
     pending.forEach((p) => URL.revokeObjectURL(p.url));
     setPending([]);
     setRemoving([]);
+    setCaption(initialCaption);
+    setProductIds(initialProducts);
     setSaveError(null);
-  }, [pending]);
+  }, [pending, initialCaption, initialProducts]);
   const save = useCallback(async () => {
     setSaving(true);
     setSaveError(null);
     try {
+      if (detailsChanged) {
+        const res = await post({ intent: "update", caption, productIds });
+        if (!res.ok) throw new Error("update");
+      }
       if (removing.length) {
         const res = await post({ intent: "delete", ids: removing });
         if (!res.ok) throw new Error("delete");
@@ -282,9 +303,9 @@ export default function BrandPosts() {
     } finally {
       setSaving(false);
     }
-  }, [pending, removing, post, upload, revalidator]);
+  }, [pending, removing, detailsChanged, caption, productIds, post, upload, revalidator]);
   const shown = posts.filter((p) => !removing.includes(p.id));
-  const changes = [pending.length && `${pending.length} to add`, removing.length && `${removing.length} to remove`].filter(Boolean).join(" · ");
+  const changes = [pending.length && `${pending.length} to add`, removing.length && `${removing.length} to remove`, detailsChanged && "caption or products changed"].filter(Boolean).join(" · ");
   const tile = { position: "relative" as const, display: "block", height: 160, minWidth: 90, maxWidth: "100%", borderRadius: 10, overflow: "hidden", background: "var(--p-color-bg-surface-secondary)" };
   const xButton = (label: string, onClick: () => void) => (
     <button
@@ -318,7 +339,7 @@ export default function BrandPosts() {
                     You've used all the posts your plan includes. Upgrade, or delete posts you no longer need, to add more.
                   </Banner>
                 )}
-                <TextField label="Caption (optional)" value={caption} onChange={setCaption} maxLength={300} showCharacterCount autoComplete="off" helpText="Shown with each post you add now." />
+                <TextField label="Caption (optional)" value={caption} onChange={setCaption} maxLength={300} showCharacterCount autoComplete="off" helpText="Shown with your posts on this wall. Click Save to update them." />
                 {wall.products.length > 0 && (
                   <BlockStack gap="100">
                     <Text as="p" variant="bodyMd" fontWeight="medium">Link products (optional)</Text>
@@ -431,15 +452,13 @@ export default function BrandPosts() {
                   </BlockStack>
                 )}
                 {saveError && <Text as="p" variant="bodySm" tone="critical">{saveError}</Text>}
-                {dirty && (
-                  <InlineStack gap="200" blockAlign="center" align="end">
-                    <Text as="span" variant="bodySm" tone="subdued">{changes}</Text>
-                    <Button onClick={discard} disabled={saving || busy}>Discard</Button>
-                    <Button variant="primary" onClick={() => void save()} loading={saving || busy} disabled={!approvals.ok && pending.length > 0}>
-                      Save
-                    </Button>
-                  </InlineStack>
-                )}
+                <InlineStack gap="200" blockAlign="center" align="end">
+                  {dirty && <Text as="span" variant="bodySm" tone="subdued">{changes}</Text>}
+                  {dirty && <Button onClick={discard} disabled={saving || busy}>Discard</Button>}
+                  <Button variant="primary" onClick={() => void save()} loading={saving || busy} disabled={!dirty || (!approvals.ok && pending.length > 0)}>
+                    Save
+                  </Button>
+                </InlineStack>
               </BlockStack>
             </Card>
           </BlockStack>

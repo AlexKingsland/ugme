@@ -485,7 +485,24 @@ section("Brand posts");
       check("brand delete: the file is deleted from storage", fileGone === 404, fileGone);
       const after = JSON.parse((await get(`canvas`, undefined, { wall: pw.id })).text);
       check("brand delete: gone from the wall", !after.items?.some((i: any) => i.id === done.submissionId));
-      await prisma.submission.deleteMany({ where: { id: { in: [custPost.id, elsewhere.id] } } });
+
+      // Editing the caption / products of the brand posts (Save with a changed caption)
+      const { updateBrandPosts } = await import("../app/utils/brand-posts.server");
+      const b1 = await prisma.submission.create({ data: { campaignId: pw.id, customerId: brand.id, status: "APPROVED", fromBrand: true, contentType: "PHOTO", contentUrl: "https://example.com/b1.jpg", description: "old", rightsAccepted: true } });
+      const none = await updateBrandPosts({ id: "someone-else" }, pw.id, { caption: "hacked", productIds: [] });
+      check("brand edit: another store can't edit them", none === 0 && (await prisma.submission.findUnique({ where: { id: b1.id } }))?.description === "old");
+      const edited = await updateBrandPosts({ id: shopRow.id }, pw.id, { caption: "  New caption ", productIds: [P1.id, "gid://shopify/Product/elsewhere"] });
+      const b1After = await prisma.submission.findUnique({ where: { id: b1.id } });
+      const custAfter = await prisma.submission.findUnique({ where: { id: custPost.id } });
+      const elsewhereAfter = await prisma.submission.findUnique({ where: { id: elsewhere.id } });
+      check("brand edit: caption and wall products saved on this wall's brand posts", edited === 1 && b1After?.description === "New caption" && JSON.parse(b1After!.products || "[]").map((p: any) => p.id).join() === P1.id, b1After);
+      check("brand edit: customer posts and other walls untouched", custAfter?.description == null && elsewhereAfter?.description == null);
+      const onWall = JSON.parse((await get(`canvas`, undefined, { wall: pw.id })).text).items?.find((i: any) => i.id === b1.id);
+      check("brand edit: the wall shows the new caption", onWall?.message === "New caption", onWall);
+      const cleared = await updateBrandPosts({ id: shopRow.id }, pw.id, { caption: "", productIds: [] });
+      const b1Cleared = await prisma.submission.findUnique({ where: { id: b1.id } });
+      check("brand edit: clearing the caption removes it", cleared === 1 && b1Cleared?.description === null && b1Cleared?.products === "[]", b1Cleared);
+      await prisma.submission.deleteMany({ where: { id: { in: [custPost.id, elsewhere.id, b1.id] } } });
     }
   }
 }
