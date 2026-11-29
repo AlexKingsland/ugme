@@ -314,6 +314,12 @@ function evict() {
   }
 }
 
+/** Texture counts, for performance checks (window.__ugmeMediaStats()). */
+export function mediaStats() {
+  return { cached: cache.size, inUse: users.size, budget: MAX_CACHED };
+}
+if (typeof window !== "undefined") (window as unknown as { __ugmeMediaStats?: typeof mediaStats }).__ugmeMediaStats = mediaStats;
+
 /** A tile starts showing `item` — its texture stays loaded until released. */
 export function acquireMedia(item: MediaItem): Promise<LoadedMedia> {
   users.set(item.id, (users.get(item.id) ?? 0) + 1);

@@ -14,6 +14,22 @@ export const VELOCITY_LERP = 0.16;
 export const VELOCITY_DECAY = 0.9;
 export const INITIAL_CAMERA_Z = 50;
 export const ITEMS_PER_CHUNK = 5;
+/**
+ * Posts per chunk the "Density" block setting can choose (default ITEMS_PER_CHUNK).
+ * Caps come from the density benchmark (Nov 2026, software-rendered GPU as the worst case):
+ *  - desktop 8: ~135 textures in use (budget 160), no frames over 50 ms while flying;
+ *    9 went to 149 textures and dropped frames.
+ *  - phones 5: already ~92 textures (budget 90); 6+ went over and fell below 30 fps
+ *    with 4x CPU throttling. So phones never go denser than the default.
+ */
+export const DENSITY_MIN = 2;
+export const DENSITY_MAX = 8;
+export const DENSITY_MAX_TOUCH = 5;
+export const clampDensity = (v: unknown, touch = false) => {
+  const max = touch ? DENSITY_MAX_TOUCH : DENSITY_MAX;
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n > 0 ? Math.max(DENSITY_MIN, Math.min(max, n)) : Math.min(ITEMS_PER_CHUNK, max);
+};
 
 /**
  * Is a tile at (x, y, z) in front of the camera and close enough to be seen soon?
@@ -59,10 +75,10 @@ export const CHUNK_OFFSETS: ChunkOffset[] = (() => {
 const MAX_PLANE_CACHE = 256;
 const planeCache = new Map<string, PlaneData[]>();
 
-const generateChunkPlanes = (cx: number, cy: number, cz: number): PlaneData[] => {
+const generateChunkPlanes = (cx: number, cy: number, cz: number, perChunk: number): PlaneData[] => {
   const planes: PlaneData[] = [];
   const seed = hashString(`${cx},${cy},${cz}`);
-  for (let i = 0; i < ITEMS_PER_CHUNK; i++) {
+  for (let i = 0; i < perChunk; i++) {
     const s = seed + i * 1000;
     const r = (n: number) => seededRandom(s + n);
     const size = 12 + r(4) * 8;
@@ -80,15 +96,15 @@ const generateChunkPlanes = (cx: number, cy: number, cz: number): PlaneData[] =>
   return planes;
 };
 
-export const generateChunkPlanesCached = (cx: number, cy: number, cz: number) => {
-  const key = `${cx},${cy},${cz}`;
+export const generateChunkPlanesCached = (cx: number, cy: number, cz: number, perChunk: number = ITEMS_PER_CHUNK) => {
+  const key = `${cx},${cy},${cz},${perChunk}`;
   const cached = planeCache.get(key);
   if (cached) {
     planeCache.delete(key);
     planeCache.set(key, cached);
     return cached;
   }
-  const planes = generateChunkPlanes(cx, cy, cz);
+  const planes = generateChunkPlanes(cx, cy, cz, perChunk);
   planeCache.set(key, planes);
   while (planeCache.size > MAX_PLANE_CACHE) {
     const first = planeCache.keys().next().value as string | undefined;

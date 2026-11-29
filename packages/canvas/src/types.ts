@@ -52,6 +52,8 @@ export type CanvasOptions = {
   enterToExplore?: boolean;
   /** Show the wall only once it has this many posts (0 = always) */
   minPosts?: number;
+  /** Posts per chunk of the wall (theme "Density" setting); default 5 */
+  density?: number;
   /** Below minPosts: an invitation banner, or nothing */
   belowMin?: "banner" | "hide";
   /** Merchant's banner text (blank = written from the wall's reward) */

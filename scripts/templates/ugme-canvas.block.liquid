@@ -51,6 +51,7 @@
   data-share-url="{{ proxy_base }}/campaign/{{ wall_id }}/submit"
   data-show-products="{{ block.settings.show_products }}"
   data-background="{{ block.settings.background }}"
+  data-density="{{ block.settings.density | default: 5 }}"
   data-show-hint="{{ block.settings.show_hint }}"
   data-design-mode="{{ request.design_mode }}"
   data-min-posts="{{ block.settings.min_posts }}"
@@ -247,6 +248,16 @@
       "step": 2,
       "unit": "px",
       "default": 0
+    },
+    {
+      "type": "range",
+      "id": "density",
+      "label": "Density",
+      "min": 2,
+      "max": 8,
+      "step": 1,
+      "default": 5,
+      "info": "How closely packed the posts are. Phones show at most 5 so the wall stays smooth."
     },
     {
       "type": "header",

@@ -1,6 +1,6 @@
 import * as React from "react";
 import { peekLoaded, preloadMedia, releaseMedia, retainMedia } from "./media-loader";
-import { CHUNK_OFFSETS, INITIAL_CAMERA_Z, RENDER_DISTANCE, generateChunkPlanesCached, isNearView } from "./utils";
+import { CHUNK_OFFSETS, INITIAL_CAMERA_Z, RENDER_DISTANCE, clampDensity, generateChunkPlanesCached, isNearView } from "./utils";
 import { MediaOverlay } from "./overlay";
 import { syncViewsToCart } from "./attribution";
 import { InfiniteScene, type SceneHandlers } from "./scene";
@@ -207,6 +207,7 @@ export function UgmeCanvasApp({ options, root }: { options: CanvasOptions; root:
 
   // ── reveal fast: wait only for the biggest, closest tiles (or ~1 s), then show the
   // wall; every other tile fades in as it arrives. Big walls never load everything.
+  const density = React.useMemo(() => clampDensity(options.density, isTouchDevice()), [options.density]);
   React.useEffect(() => {
     if (state.status !== "ready" || !state.media.length) return;
     let alive = true;
@@ -214,7 +215,7 @@ export function UgmeCanvasApp({ options, root }: { options: CanvasOptions; root:
     const best = new Map<string, { item: MediaItem; score: number }>();
     for (const o of CHUNK_OFFSETS) {
       if (o.dist > RENDER_DISTANCE) continue;
-      for (const p of generateChunkPlanesCached(o.dx, o.dy, o.dz)) {
+      for (const p of generateChunkPlanesCached(o.dx, o.dy, o.dz, density)) {
         const { x, y, z } = p.position;
         if (!isNearView(x, y, z, 0, 0, INITIAL_CAMERA_Z)) continue;
         const item = media[p.mediaIndex % media.length];
@@ -233,7 +234,7 @@ export function UgmeCanvasApp({ options, root }: { options: CanvasOptions; root:
     return () => {
       alive = false;
     };
-  }, [state]);
+  }, [state, density]);
 
   React.useEffect(() => {
     retainMedia();
@@ -422,7 +423,7 @@ export function UgmeCanvasApp({ options, root }: { options: CanvasOptions; root:
   return (
     <>
       {state.status === "ready" && state.media.length > 0 && revealed && (
-        <InfiniteScene media={state.media} background={background} handlers={handlers} />
+        <InfiniteScene media={state.media} background={background} handlers={handlers} density={density} />
       )}
 
       {(state.status === "loading" || (state.status === "ready" && state.media.length > 0 && !revealed && entered)) && (

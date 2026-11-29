@@ -6,7 +6,7 @@
  * Options default to the element's data attributes, which the theme block sets:
  *   data-endpoint="/apps/social-wall/canvas"  data-wall="<wall campaign id>"  data-product="123"
  *   data-share="true" data-share-label="Get featured" data-share-url="…"  data-show-products="true"
- *   data-background="#ffffff"  data-show-hint="true"  data-design-mode="true"
+ *   data-background="#ffffff"  data-show-hint="true"  data-design-mode="true"  data-density="5"
  */
 import { createRoot } from "react-dom/client";
 import { UgmeCanvasApp } from "./app";
@@ -33,6 +33,7 @@ function optionsFromDataset(el: HTMLElement): CanvasOptions {
     background: d.background || undefined,
     showHint: d.showHint !== "false",
     designMode: d.designMode === "true",
+    density: d.density ? Number(d.density) : undefined,
     minPosts: d.minPosts ? Math.max(0, Number(d.minPosts) || 0) : 0,
     belowMin: d.belowMin === "hide" ? "hide" : "banner",
     bannerText: d.bannerText || undefined,

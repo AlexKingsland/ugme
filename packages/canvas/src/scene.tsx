@@ -23,6 +23,7 @@ import {
   VELOCITY_LERP,
   clamp,
   generateChunkPlanesCached,
+  ITEMS_PER_CHUNK,
   getChunkUpdateThrottleMs,
   isNearView,
   isTouchDevice,
@@ -166,19 +167,21 @@ function Chunk({
   cy,
   cz,
   media,
+  density,
   cameraGridRef,
 }: {
   cx: number;
   cy: number;
   cz: number;
   media: MediaItem[];
+  density: number;
   cameraGridRef: React.RefObject<CameraGridState>;
 }) {
   const [planes, setPlanes] = React.useState<PlaneData[] | null>(null);
 
   React.useEffect(() => {
     let canceled = false;
-    const run = () => !canceled && setPlanes(generateChunkPlanesCached(cx, cy, cz));
+    const run = () => !canceled && setPlanes(generateChunkPlanesCached(cx, cy, cz, density));
     if (typeof requestIdleCallback !== "undefined") {
       const id = requestIdleCallback(run, { timeout: 100 });
       return () => {
@@ -191,7 +194,7 @@ function Chunk({
       canceled = true;
       clearTimeout(id);
     };
-  }, [cx, cy, cz]);
+  }, [cx, cy, cz, density]);
 
   if (!planes) return null;
 
@@ -241,7 +244,7 @@ type ControllerState = {
 const touchDistance = (t: Touch[]) =>
   t.length < 2 ? 0 : Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
 
-function SceneController({ media, handlers }: { media: MediaItem[]; handlers: SceneHandlers }) {
+function SceneController({ media, handlers, density }: { media: MediaItem[]; handlers: SceneHandlers; density: number }) {
   const { camera, gl, scene, raycaster } = useThree();
   const touch = React.useMemo(isTouchDevice, []);
   const handlersRef = React.useRef(handlers);
@@ -540,7 +543,7 @@ function SceneController({ media, handlers }: { media: MediaItem[]; handlers: Sc
   return (
     <>
       {chunks.map((c) => (
-        <Chunk key={c.key} cx={c.cx} cy={c.cy} cz={c.cz} media={media} cameraGridRef={cameraGridRef} />
+        <Chunk key={c.key} cx={c.cx} cy={c.cy} cz={c.cz} media={media} density={density} cameraGridRef={cameraGridRef} />
       ))}
     </>
   );
@@ -550,10 +553,13 @@ export function InfiniteScene({
   media,
   background,
   handlers,
+  density = ITEMS_PER_CHUNK,
 }: {
   media: MediaItem[];
   background: string;
   handlers: SceneHandlers;
+  /** Posts per chunk — the block's "Density" setting */
+  density?: number;
 }) {
   // Render at up to 2x pixel density (phones are 3x). The original 1.25x cap on
   // touch made every tile look soft on iPhones.
@@ -580,7 +586,7 @@ export function InfiniteScene({
     >
       <color attach="background" args={[background]} />
       <fog attach="fog" args={[background, 120, 320]} />
-      <SceneController media={media} handlers={handlers} />
+      <SceneController media={media} handlers={handlers} density={density} />
     </Canvas>
   );
 }
