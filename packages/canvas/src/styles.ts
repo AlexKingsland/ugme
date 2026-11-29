@@ -24,10 +24,11 @@ export const CSS = `
 .ugme-canvas .ugme-bar__item{display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 17px;margin:0;border-radius:999px;font:inherit;font-size:14px;font-weight:600;
   line-height:1;text-decoration:none!important;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .2s ease,box-shadow .2s ease}
 .ugme-canvas .ugme-bar__item svg{width:15px;height:15px}
-.ugme-canvas .ugme-bar__explore{border:0;background:#111;color:#fff!important;box-shadow:0 8px 22px rgba(0,0,0,.24)}
+.ugme-canvas .ugme-bar__explore{border:0;height:44px;padding:0 20px;font-size:15px;background:#111;color:#fff!important;box-shadow:0 8px 22px rgba(0,0,0,.24)}
 .ugme-canvas .ugme-bar__share{border:1px solid rgba(0,0,0,.12);background:rgba(255,255,255,.94);color:#111!important;box-shadow:0 6px 18px rgba(0,0,0,.14);
   -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
-.ugme-canvas.ugme-canvas--idle:hover .ugme-bar__explore{transform:scale(1.06)}
+.ugme-canvas .ugme-enter:hover .ugme-bar__explore,.ugme-canvas .ugme-enter:focus-visible .ugme-bar__explore{transform:scale(1.08);box-shadow:0 12px 28px rgba(0,0,0,.28)}
+.ugme-canvas .ugme-enter:active .ugme-bar__explore{transform:scale(.97)}
 .ugme-canvas .ugme-bar__item:hover,.ugme-canvas .ugme-bar__item:focus-visible{transform:scale(1.08);box-shadow:0 12px 28px rgba(0,0,0,.28)}
 .ugme-canvas .ugme-bar__item:active{transform:scale(.97)}
 .ugme-canvas .ugme-bar__item:focus-visible{outline:2px solid #111;outline-offset:3px}

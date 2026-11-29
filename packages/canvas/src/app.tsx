@@ -535,21 +535,19 @@ export function UgmeCanvasApp({ options, root }: { options: CanvasOptions; root:
                   {options.centerSubtext?.trim() && <span className="ugme-center__sub">{options.centerSubtext.trim()}</span>}
                 </span>
               )}
-            </button>
-          )}
-          {!entered && (
-            // Two buttons side by side before the wall is entered: Explore (main) and Get featured
-            <div className="ugme-bar">
-              <button type="button" className="ugme-bar__item ugme-bar__explore" onClick={enter} aria-label="Explore the social wall">
+              {/* The whole wall is the button; Explore marks it in the middle */}
+              <span className="ugme-bar__item ugme-bar__explore">
                 Explore
                 <ArrowIcon />
-              </button>
-              {options.share && options.shareUrl && !wallFull && (
-                <a className="ugme-bar__item ugme-bar__share" href={options.shareUrl}>
-                  <ShareIcon />
-                  <span>{options.shareLabel || "Get featured"}</span>
-                </a>
-              )}
+              </span>
+            </button>
+          )}
+          {!entered && options.share && options.shareUrl && !wallFull && (
+            <div className="ugme-bar">
+              <a className="ugme-bar__item ugme-bar__share" href={options.shareUrl}>
+                <ShareIcon />
+                <span>{options.shareLabel || "Get featured"}</span>
+              </a>
             </div>
           )}
           {full && !selected && (
