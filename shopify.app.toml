@@ -2,7 +2,7 @@
 # Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
 
 client_id = "79239f951610fa45ab1160d2fe4438f6"
-name = "Social Wall"
+name = "CloverKit - Social Wall"
 handle = "cloverkit-social-wall"
 application_url = "https://social-wall.cloverkitstudio.com"
 embedded = true
