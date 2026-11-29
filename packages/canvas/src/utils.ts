@@ -27,12 +27,12 @@ export const NEAR_FADE_END = 0.56;
  * with a software-rendered GPU as the worst case:
  *  - desktop 7: ~149 textures in use (budget 160), no frames over 50 ms while flying;
  *    8 went to 173 textures and dropped frames.
- *  - phones 4 (4x CPU throttle): ~84 textures (budget 90), 56 fps while flying;
- *    5 went to 106 textures and 34 fps. So phones show at most 4.
+ *  - phones 5 (4x CPU throttle): with posts spread out (pickMediaIndex) a 1,000-post wall
+ *    holds well under the 90-texture budget; kept at the default so phones never go denser.
  */
 export const DENSITY_MIN = 2;
 export const DENSITY_MAX = 7;
-export const DENSITY_MAX_TOUCH = 4;
+export const DENSITY_MAX_TOUCH = 5;
 export const clampDensity = (v: unknown, touch = false) => {
   const max = touch ? DENSITY_MAX_TOUCH : DENSITY_MAX;
   const n = Math.round(Number(v));
