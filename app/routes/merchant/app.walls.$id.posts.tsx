@@ -354,16 +354,21 @@ export default function BrandPosts() {
                         </div>
                       ))}
                     </div>
-                    <InlineStack gap="200">
-                      <Button variant="primary" onClick={() => void save()} disabled={busy || !approvals.ok}>
-                        {addLabel}
-                      </Button>
-                      <Button variant="tertiary" onClick={() => { pending.forEach((p) => URL.revokeObjectURL(p.url)); setPending([]); }} disabled={busy}>
-                        Clear
-                      </Button>
-                    </InlineStack>
                   </BlockStack>
                 )}
+                <InlineStack gap="200" blockAlign="center">
+                  <Button variant="primary" onClick={() => void save()} disabled={busy || !approvals.ok || pending.length === 0} loading={busy}>
+                    {pending.length ? addLabel : "Add to wall"}
+                  </Button>
+                  {pending.length > 0 && (
+                    <Button variant="tertiary" onClick={() => { pending.forEach((p) => URL.revokeObjectURL(p.url)); setPending([]); }} disabled={busy}>
+                      Clear
+                    </Button>
+                  )}
+                  {pending.length === 0 && !busy && (
+                    <Text as="span" variant="bodySm" tone="subdued">{`Choose ${wall.word} first — you'll see them here before they go live.`}</Text>
+                  )}
+                </InlineStack>
                 {jobs.length > 0 && (
                   <BlockStack gap="200">
                     {jobs.map((j, i) => (
