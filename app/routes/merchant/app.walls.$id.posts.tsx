@@ -7,7 +7,7 @@ import { json } from "@remix-run/node";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "@remix-run/node";
 import { useLoaderData, useRevalidator } from "@remix-run/react";
 import { Page, Layout, Card, Text, BlockStack, InlineStack, Button, Banner, TextField, Checkbox, Badge, ProgressBar, Box } from "@shopify/polaris";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { authenticate } from "../../shopify.server";
 import prisma from "../../db.server";
 import { parseProducts, contentWord } from "../../utils/wall-campaigns";
@@ -182,6 +182,23 @@ export default function BrandPosts() {
   const revalidator = useRevalidator();
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
+  // Files picked or dropped wait here (with previews) until "Add to wall"
+  const [pending, setPending] = useState<Array<{ file: File; url: string; id: number }>>([]);
+  const nextId = useRef(0);
+  const pendingRef = useRef(pending);
+  pendingRef.current = pending;
+  useEffect(() => () => pendingRef.current.forEach((p) => URL.revokeObjectURL(p.url)), []);
+  const addFiles = useCallback((files: File[]) => {
+    setJobs((js) => (js.some((j) => j.state === "uploading" || j.state === "waiting") ? js : []));
+    setPending((ps) => [...ps, ...files.map((file) => ({ file, url: URL.createObjectURL(file), id: nextId.current++ }))]);
+  }, []);
+  const removePending = useCallback((id: number) => {
+    setPending((ps) => {
+      const gone = ps.find((p) => p.id === id);
+      if (gone) URL.revokeObjectURL(gone.url);
+      return ps.filter((p) => p.id !== id);
+    });
+  }, []);
   const [caption, setCaption] = useState("");
   const [productIds, setProductIds] = useState<string[]>(wall.products.length === 1 ? [wall.products[0].id] : []);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -228,6 +245,15 @@ export default function BrandPosts() {
     revalidator.revalidate();
   }, [caption, productIds, post, revalidator]);
 
+  const save = useCallback(async () => {
+    const files = pending.map((p) => p.file);
+    if (!files.length) return;
+    pending.forEach((p) => URL.revokeObjectURL(p.url));
+    setPending([]);
+    await upload(files);
+  }, [pending, upload]);
+  const addLabel = pending.length === 1 ? "Add 1 post to wall" : `Add ${pending.length} posts to wall`;
+
   return (
     <Page backAction={{ content: wall.title, url: `/app/walls/${wall.id}` }} title="Add your own posts" subtitle={wall.title}>
       <Layout>
@@ -236,8 +262,8 @@ export default function BrandPosts() {
             <Card>
               <BlockStack gap="400">
                 <Text as="p">
-                  Fill a new wall with your own {wall.word}. They go live straight away with a <b>From the brand</b> label, so
-                  shoppers can tell them apart from verified buyers' posts.
+                  Fill a new wall with your own {wall.word}. Once you add them they go live straight away with a <b>From the brand</b>{" "}
+                  label, so shoppers can tell them apart from verified buyers' posts.
                 </Text>
                 {!approvals.ok && (
                   <Banner tone="warning" action={{ content: "Upgrade plan", url: "/app/settings/billing" }}>
@@ -267,7 +293,7 @@ export default function BrandPosts() {
                   onChange={(e) => {
                     const files = Array.from(e.target.files || []);
                     e.target.value = "";
-                    if (files.length) void upload(files);
+                    if (files.length) addFiles(files);
                   }}
                 />
                 <div
@@ -286,7 +312,7 @@ export default function BrandPosts() {
                     setDragging(false);
                     if (busy || !approvals.ok) return;
                     const files = Array.from(e.dataTransfer.files || []);
-                    if (files.length) void upload(files);
+                    if (files.length) addFiles(files);
                   }}
                   style={{
                     border: `2px dashed ${dragging ? "#005bd3" : "#c9cccf"}`,
@@ -297,14 +323,47 @@ export default function BrandPosts() {
                   }}
                 >
                   <InlineStack gap="300" blockAlign="center">
-                    <Button variant="primary" onClick={() => inputRef.current?.click()} disabled={busy || !approvals.ok} loading={busy}>
-                      {`Choose ${wall.word}`}
+                    <Button onClick={() => inputRef.current?.click()} disabled={busy || !approvals.ok}>
+                      {pending.length ? `Choose more` : `Choose ${wall.word}`}
                     </Button>
                     <Text as="span" variant="bodySm" tone="subdued">
                       or drag them here · {approvals.limit == null ? "Unlimited posts" : `${approvals.used} of ${approvals.limit} posts used${approvals.period === "month" ? " this month" : ""}`} · {storage.usedLabel} of {storage.limitLabel}
                     </Text>
                   </InlineStack>
                 </div>
+                {pending.length > 0 && (
+                  <BlockStack gap="300">
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
+                      {pending.map((p) => (
+                        <div key={p.id} style={{ position: "relative", height: 120, minWidth: 80, borderRadius: 10, overflow: "hidden", background: "var(--p-color-bg-surface-secondary)" }} title={p.file.name}>
+                          {p.file.type.startsWith("video/") ? (
+                            <video src={p.url} muted playsInline preload="metadata" style={{ height: "100%", width: "auto", display: "block" }} />
+                          ) : /hei[cf]$/i.test(p.file.name) || /hei[cf]/i.test(p.file.type) ? (
+                            <div style={{ height: "100%", width: 100, display: "flex", alignItems: "center", justifyContent: "center", padding: 8, fontSize: 11, textAlign: "center", wordBreak: "break-all" }}>{p.file.name}</div>
+                          ) : (
+                            <img src={p.url} alt="" style={{ height: "100%", width: "auto", display: "block" }} />
+                          )}
+                          <button
+                            type="button"
+                            aria-label={`Remove ${p.file.name}`}
+                            onClick={() => removePending(p.id)}
+                            style={{ position: "absolute", top: 6, right: 6, width: 24, height: 24, borderRadius: 999, border: 0, background: "rgba(0,0,0,.65)", color: "#fff", cursor: "pointer", fontSize: 14, lineHeight: "24px", padding: 0 }}
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                    <InlineStack gap="200">
+                      <Button variant="primary" onClick={() => void save()} disabled={busy || !approvals.ok}>
+                        {addLabel}
+                      </Button>
+                      <Button variant="tertiary" onClick={() => { pending.forEach((p) => URL.revokeObjectURL(p.url)); setPending([]); }} disabled={busy}>
+                        Clear
+                      </Button>
+                    </InlineStack>
+                  </BlockStack>
+                )}
                 {jobs.length > 0 && (
                   <BlockStack gap="200">
                     {jobs.map((j, i) => (
