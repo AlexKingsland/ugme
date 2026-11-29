@@ -428,6 +428,51 @@ section("Brand posts");
   check("brand post is on the wall, labelled From the brand", !!item && item.brand === true && item.verified === false && item.caption === "From the brand", item);
   check("brand posts don't use up customer spots", data.wall?.spotsLeft === 2, data.wall);
   await prisma.submission.delete({ where: { id: bp.id } });
+
+  // The full upload flow the "Add your own posts" page uses: ask for a link → upload → finish
+  const { createBrandUpload, completeBrandUpload } = await import("../app/utils/brand-posts.server");
+  const pw = await mkWall("Test wall — brand photos", { contentType: "PHOTO", productScope: "SPECIFIC", products: JSON.stringify([P1]), maxSubmissions: 1 });
+  const shopForBrand = { id: shopRow.id, shopDomain: SHOP, planTier: "FREE" };
+  const wrongType = await createBrandUpload(shopForBrand, pw.id, { name: "clip.mp4", type: "video/mp4", size: 1000 });
+  check("brand upload: a video on a photos wall is refused", !wrongType.ok && wrongType.error === "wrong_type", wrongType);
+  const tooBig = await createBrandUpload(shopForBrand, pw.id, { name: "huge.jpg", type: "image/jpeg", size: 2 * 1024 * 1024 * 1024 });
+  check("brand upload: a file over 1 GB is refused", !tooBig.ok && tooBig.error === "too_large", tooBig);
+  const otherShop = await createBrandUpload({ ...shopForBrand, id: "someone-else" }, pw.id, { name: "a.jpg", type: "image/jpeg", size: 1000 });
+  check("brand upload: another store's wall is not found", !otherShop.ok && otherShop.error === "not_found", otherShop);
+
+  const jpeg = Buffer.from("ffd8ffe000104a46494600010100000100010000ffd9", "hex");
+  const link = await createBrandUpload(shopForBrand, pw.id, { name: "latte.jpg", type: "image/jpeg", size: jpeg.length });
+  check("brand upload: link created", link.ok, link);
+  if (link.ok) {
+    const early = await completeBrandUpload(shopForBrand, pw.id, { key: link.key, expires: link.expires, token: link.token });
+    check("brand upload: finishing before the file arrives fails", !early.ok && early.error === "upload_failed", early);
+    const put = await fetch(link.uploadUrl, { method: "PUT", headers: { "content-type": "image/jpeg" }, body: jpeg });
+    check("brand upload: file uploaded to storage", put.ok, put.status);
+    const forged = await completeBrandUpload(shopForBrand, pw.id, { key: link.key, expires: link.expires, token: "0".repeat(link.token.length) });
+    check("brand upload: a forged token is refused", !forged.ok && forged.error === "upload_failed", forged);
+    const done = await completeBrandUpload(shopForBrand, pw.id, {
+      key: link.key,
+      expires: link.expires,
+      token: link.token,
+      caption: "  Our morning latte  ",
+      productIds: [P1.id, "gid://shopify/Product/not-on-this-wall"],
+    });
+    check("brand upload: finished", done.ok, done);
+    if (done.ok) {
+      const row = await prisma.submission.findUnique({ where: { id: done.submissionId } });
+      check("brand upload: live straight away as a brand photo", row?.status === "APPROVED" && row.fromBrand === true && row.contentType === "PHOTO" && row.fileBytes === jpeg.length, row);
+      check("brand upload: only the wall's own products are linked", JSON.parse(row?.products || "[]").map((p: any) => p.id).join() === P1.id, row?.products);
+      const wall = JSON.parse((await get(`canvas`, undefined, { wall: pw.id })).text);
+      const shown = wall.items?.find((i: any) => i.id === done.submissionId);
+      check(
+        "brand upload: shoppers see it with the From the brand label, caption and product",
+        !!shown && shown.caption === "From the brand" && shown.brand === true && shown.verified === false && shown.author === null && shown.message === "Our morning latte" && shown.products?.[0]?.id === P1.id,
+        shown,
+      );
+      check("brand upload: doesn't use up the wall's customer spot", wall.wall?.spotsLeft === 1, wall.wall);
+      await prisma.submission.delete({ where: { id: done.submissionId } });
+    }
+  }
 }
 
 section("Wall data for the new-wall banner");

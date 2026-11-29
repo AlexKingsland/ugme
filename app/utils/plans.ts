@@ -7,9 +7,9 @@
  * unlimited wall campaigns, verified-buyer posts, rewards and sales analytics.
  * Plans differ only in slots (approved posts) and storage — whichever runs out first:
  *
- *   FREE       — $0      2 GB      50 slots
+ *   FREE       — $0      1 GB      50 slots
  *   STARTER    — $7.99   10 GB     1,000 slots   (shown as "Standard")
- *   PRO        — $21.99  100 GB    10,000 slots
+ *   PRO        — $24.99  100 GB    10,000 slots
  *
  * Slots never reset: they count approved posts that exist, so deleting a post frees its
  * slot. Storage limits uploads (customer and brand); slots limit approvals.
@@ -59,10 +59,10 @@ export const PLAN_DEFINITIONS: Record<PlanTierKey, PlanDefinition> = {
     key: "FREE",
     name: "Free",
     priceMonthly: 0,
-    storageBytes: 2 * GB,
+    storageBytes: 1 * GB,
     submissionsPerMonth: 50,
     approvalPeriod: "total",
-    storageLabel: "2 GB",
+    storageLabel: "1 GB",
     submissionLabel: "50 posts",
     features: INCLUDED,
     rank: 0,
@@ -82,7 +82,7 @@ export const PLAN_DEFINITIONS: Record<PlanTierKey, PlanDefinition> = {
   PRO: {
     key: "PRO",
     name: "Pro",
-    priceMonthly: 21.99,
+    priceMonthly: 24.99,
     storageBytes: 100 * GB,
     submissionsPerMonth: 10000,
     approvalPeriod: "total",
