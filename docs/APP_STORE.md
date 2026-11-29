@@ -78,7 +78,7 @@ Wording lives in `app/utils/legal-pages.ts`; company details come from `SW_LEGAL
 2. You land on Overview. Click **Create wall campaign**: pick **All products**, keep the default ask, choose **No reward**, accept the Submission Terms on step 2, then **Activate**.
 3. Click **Add to theme**. In the theme editor, add the **Social Wall** app block to the home page, choose your wall in **Wall campaign**, and save.
 4. A new wall stays hidden until it has 5 posts. To see it filled in right away, open the wall in the app → **Add your own posts** and upload a few photos (these show as "From the brand").
-5. Visit the storefront: the wall drifts slowly; click **Enter the social wall** to explore it full screen, click a post to view it and use **Add to cart**.
+5. Visit the storefront: the wall drifts slowly; click **Explore** (bottom of the wall) to explore it full screen, click a post to view it and use **Add to cart**.
 6. To submit as a customer: place a test order with a customer account, sign in to that account on the storefront, click **Get featured** on the wall, upload a photo, tick the terms and share.
 7. Back in the app: **Submissions** → open the new post → **Approve**. It appears on the wall within a minute.
 8. **Plan & billing**: upgrading creates a test charge on development stores.

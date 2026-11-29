@@ -525,7 +525,7 @@ export function UgmeCanvasApp({ options, root }: { options: CanvasOptions; root:
           {!entered && (
             // The whole wall is the button; scrolling over it still scrolls the page
             // Center text (if any) sits above the button, so the two read as one invitation
-            <button type="button" className="ugme-enter" onClick={enter} aria-label="Enter the social wall">
+            <button type="button" className="ugme-enter" onClick={enter} aria-label="Explore the social wall">
               {hasCenter && (
                 <span
                   className={`ugme-center ugme-center--static${options.centerBackdrop !== false ? " ugme-center--backdrop" : ""}`}
@@ -535,11 +535,25 @@ export function UgmeCanvasApp({ options, root }: { options: CanvasOptions; root:
                   {options.centerSubtext?.trim() && <span className="ugme-center__sub">{options.centerSubtext.trim()}</span>}
                 </span>
               )}
-              <span className="ugme-enter__pill">
-                Enter the social wall
-                <ArrowIcon />
-              </span>
             </button>
+          )}
+          {!entered && (
+            // One bar for both actions before the wall is entered: Explore · Get featured
+            <div className="ugme-bar">
+              <button type="button" className="ugme-bar__item ugme-bar__explore" onClick={enter} aria-label="Explore the social wall">
+                Explore
+                <ArrowIcon />
+              </button>
+              {options.share && options.shareUrl && !wallFull && (
+                <>
+                  <span className="ugme-bar__divider" aria-hidden="true" />
+                  <a className="ugme-bar__item ugme-bar__share" href={options.shareUrl}>
+                    <ShareIcon />
+                    <span>{options.shareLabel || "Get featured"}</span>
+                  </a>
+                </>
+              )}
+            </div>
           )}
           {full && !selected && (
             <>
@@ -560,7 +574,7 @@ export function UgmeCanvasApp({ options, root }: { options: CanvasOptions; root:
               </button>
             </>
           )}
-          {options.share && options.shareUrl && !wallFull && (
+          {entered && options.share && options.shareUrl && !wallFull && (
             <a className="ugme-canvas__share" href={options.shareUrl}>
               <ShareIcon />
               <span>{options.shareLabel || "Get featured"}</span>
