@@ -12,7 +12,7 @@ import { authenticate } from "../../shopify.server";
 import prisma from "../../db.server";
 import { parseProducts, contentWord } from "../../utils/wall-campaigns";
 import { checkStorageLimit, checkSubmissionLimit, getPlan, type PlanTierKey } from "../../utils/plans.server";
-import { completeBrandUpload, createBrandUpload, BRAND_MAX_BYTES } from "../../utils/brand-posts.server";
+import { completeBrandUpload, createBrandUpload, deleteBrandPosts, BRAND_MAX_BYTES } from "../../utils/brand-posts.server";
 import { mediaUrlsFor } from "../../utils/submission-media.server";
 import { extractKeyFromContentUrl, getPresignedDownloadUrl } from "../../utils/r2.server";
 import { formatBytes } from "../../utils/format";
@@ -77,6 +77,10 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
         durationSecs: Number(body.durationSecs || 0),
       }),
     );
+  }
+  if (body.intent === "delete") {
+    const ids = Array.isArray(body.ids) ? body.ids.map(String) : [];
+    return json({ ok: true, deleted: await deleteBrandPosts(shop, params.id!, ids) });
   }
   return json({ ok: false, error: "unknown" }, { status: 400 });
 };
@@ -245,14 +249,58 @@ export default function BrandPosts() {
     revalidator.revalidate();
   }, [caption, productIds, post, revalidator]);
 
-  const save = useCallback(async () => {
-    const files = pending.map((p) => p.file);
-    if (!files.length) return;
+  // Existing posts the merchant has ×'d — removed when they save
+  const [removing, setRemoving] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const dirty = pending.length > 0 || removing.length > 0;
+  const discard = useCallback(() => {
     pending.forEach((p) => URL.revokeObjectURL(p.url));
     setPending([]);
-    await upload(files);
-  }, [pending, upload]);
-  const addLabel = pending.length === 1 ? "Add 1 post to wall" : `Add ${pending.length} posts to wall`;
+    setRemoving([]);
+    setSaveError(null);
+  }, [pending]);
+  const save = useCallback(async () => {
+    setSaving(true);
+    setSaveError(null);
+    try {
+      if (removing.length) {
+        const res = await post({ intent: "delete", ids: removing });
+        if (!res.ok) throw new Error("delete");
+        setRemoving([]);
+      }
+      const files = pending.map((p) => p.file);
+      if (files.length) {
+        pending.forEach((p) => URL.revokeObjectURL(p.url));
+        setPending([]);
+        await upload(files);
+      } else {
+        revalidator.revalidate();
+      }
+    } catch {
+      setSaveError("Couldn't save your changes. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  }, [pending, removing, post, upload, revalidator]);
+  const shown = posts.filter((p) => !removing.includes(p.id));
+  const changes = [pending.length && `${pending.length} to add`, removing.length && `${removing.length} to remove`].filter(Boolean).join(" · ");
+  const tile = { position: "relative" as const, display: "block", height: 160, minWidth: 90, maxWidth: "100%", borderRadius: 10, overflow: "hidden", background: "var(--p-color-bg-surface-secondary)" };
+  const xButton = (label: string, onClick: () => void) => (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onClick();
+      }}
+      style={{ position: "absolute", top: 6, right: 6, width: 26, height: 26, borderRadius: 999, border: 0, background: "rgba(0,0,0,.7)", color: "#fff", cursor: "pointer", fontSize: 16, lineHeight: "26px", padding: 0, zIndex: 1 }}
+    >
+      ×
+    </button>
+  );
 
   return (
     <Page backAction={{ content: wall.title, url: `/app/walls/${wall.id}` }} title="Add your own posts" subtitle={wall.title}>
@@ -262,7 +310,7 @@ export default function BrandPosts() {
             <Card>
               <BlockStack gap="400">
                 <Text as="p">
-                  Fill a new wall with your own {wall.word}. Once you add them they go live straight away with a <b>From the brand</b>{" "}
+                  Fill a new wall with your own {wall.word}. Once you save, they go live straight away with a <b>From the brand</b>{" "}
                   label, so shoppers can tell them apart from verified buyers' posts.
                 </Text>
                 {!approvals.ok && (
@@ -323,52 +371,51 @@ export default function BrandPosts() {
                   }}
                 >
                   <InlineStack gap="300" blockAlign="center">
-                    <Button onClick={() => inputRef.current?.click()} disabled={busy || !approvals.ok}>
-                      {pending.length ? `Choose more` : `Choose ${wall.word}`}
+                    <Button variant="primary" onClick={() => inputRef.current?.click()} disabled={busy || saving || !approvals.ok}>
+                      {pending.length ? "Choose more" : `Choose ${wall.word}`}
                     </Button>
                     <Text as="span" variant="bodySm" tone="subdued">
                       or drag them here · {approvals.limit == null ? "Unlimited posts" : `${approvals.used} of ${approvals.limit} posts used${approvals.period === "month" ? " this month" : ""}`} · {storage.usedLabel} of {storage.limitLabel}
                     </Text>
                   </InlineStack>
                 </div>
-                {pending.length > 0 && (
-                  <BlockStack gap="300">
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
-                      {pending.map((p) => (
-                        <div key={p.id} style={{ position: "relative", height: 120, minWidth: 80, borderRadius: 10, overflow: "hidden", background: "var(--p-color-bg-surface-secondary)" }} title={p.file.name}>
-                          {p.file.type.startsWith("video/") ? (
-                            <video src={p.url} muted playsInline preload="metadata" style={{ height: "100%", width: "auto", display: "block" }} />
-                          ) : /hei[cf]$/i.test(p.file.name) || /hei[cf]/i.test(p.file.type) ? (
-                            <div style={{ height: "100%", width: 100, display: "flex", alignItems: "center", justifyContent: "center", padding: 8, fontSize: 11, textAlign: "center", wordBreak: "break-all" }}>{p.file.name}</div>
-                          ) : (
-                            <img src={p.url} alt="" style={{ height: "100%", width: "auto", display: "block" }} />
-                          )}
-                          <button
-                            type="button"
-                            aria-label={`Remove ${p.file.name}`}
-                            onClick={() => removePending(p.id)}
-                            style={{ position: "absolute", top: 6, right: 6, width: 24, height: 24, borderRadius: 999, border: 0, background: "rgba(0,0,0,.65)", color: "#fff", cursor: "pointer", fontSize: 14, lineHeight: "24px", padding: 0 }}
-                          >
-                            ×
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </BlockStack>
+              </BlockStack>
+            </Card>
+
+            <Card>
+              <BlockStack gap="300">
+                <Text as="h2" variant="headingMd">{`Your posts on this wall (${shown.length + pending.length})`}</Text>
+                {shown.length + pending.length === 0 ? (
+                  <Text as="p" tone="subdued">{`None yet. Choose ${wall.word} above — they'll show here before you save.`}</Text>
+                ) : (
+                  // Each post at its own shape, like on the wall (no cropping)
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
+                    {pending.map((p) => (
+                      <div key={`new-${p.id}`} style={{ ...tile, outline: "2px dashed #005bd3", outlineOffset: -2 }} title={p.file.name}>
+                        {p.file.type.startsWith("video/") ? (
+                          <video src={p.url} muted playsInline preload="metadata" style={{ height: "100%", width: "auto", maxWidth: "100%", display: "block" }} />
+                        ) : /hei[cf]$/i.test(p.file.name) || /hei[cf]/i.test(p.file.type) ? (
+                          <div style={{ height: "100%", width: 120, display: "flex", alignItems: "center", justifyContent: "center", padding: 8, fontSize: 11, textAlign: "center", wordBreak: "break-all" }}>{p.file.name}</div>
+                        ) : (
+                          <img src={p.url} alt="" style={{ height: "100%", width: "auto", maxWidth: "100%", objectFit: "contain", display: "block" }} />
+                        )}
+                        <span style={{ position: "absolute", left: 6, top: 6, background: "#005bd3", color: "#fff", borderRadius: 999, fontSize: 11, padding: "2px 8px", fontWeight: 600 }}>New</span>
+                        {!saving && !busy && xButton(`Remove ${p.file.name}`, () => removePending(p.id))}
+                      </div>
+                    ))}
+                    {shown.map((p) => (
+                      <a key={p.id} href={`/app/library/${p.id}`} style={tile} title={p.caption || ""}>
+                        {p.thumb ? (
+                          <img src={p.thumb} alt="" style={{ height: "100%", width: "auto", maxWidth: "100%", objectFit: "contain", display: "block" }} />
+                        ) : (
+                          <div style={{ width: 128, height: "100%" }} />
+                        )}
+                        {p.contentType === "VIDEO" && <span style={{ position: "absolute", right: 6, bottom: 6, background: "rgba(0,0,0,.6)", color: "#fff", borderRadius: 999, fontSize: 11, padding: "2px 7px" }}>Video</span>}
+                        {!saving && !busy && xButton("Remove from wall", () => setRemoving((r) => [...r, p.id]))}
+                      </a>
+                    ))}
+                  </div>
                 )}
-                <InlineStack gap="200" blockAlign="center">
-                  <Button variant="primary" onClick={() => void save()} disabled={busy || !approvals.ok || pending.length === 0} loading={busy}>
-                    {pending.length ? addLabel : "Add to wall"}
-                  </Button>
-                  {pending.length > 0 && (
-                    <Button variant="tertiary" onClick={() => { pending.forEach((p) => URL.revokeObjectURL(p.url)); setPending([]); }} disabled={busy}>
-                      Clear
-                    </Button>
-                  )}
-                  {pending.length === 0 && !busy && (
-                    <Text as="span" variant="bodySm" tone="subdued">{`Choose ${wall.word} first — you'll see them here before they go live.`}</Text>
-                  )}
-                </InlineStack>
                 {jobs.length > 0 && (
                   <BlockStack gap="200">
                     {jobs.map((j, i) => (
@@ -383,32 +430,16 @@ export default function BrandPosts() {
                     ))}
                   </BlockStack>
                 )}
-              </BlockStack>
-            </Card>
-
-            <Card>
-              <BlockStack gap="300">
-                <Text as="h2" variant="headingMd">{`Your posts on this wall (${posts.length})`}</Text>
-                {posts.length === 0 ? (
-                  <Text as="p" tone="subdued">None yet.</Text>
-                ) : (
-                  // Each post at its own shape, like on the wall (no cropping)
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
-                    {posts.map((p) => (
-                      <a key={p.id} href={`/app/library/${p.id}`} style={{ display: "block", height: 160, minWidth: 90, maxWidth: "100%", borderRadius: 10, overflow: "hidden", background: "var(--p-color-bg-surface-secondary)", position: "relative" }} title={p.caption || ""}>
-                        {p.thumb ? (
-                          <img src={p.thumb} alt="" style={{ height: "100%", width: "auto", maxWidth: "100%", objectFit: "contain", display: "block" }} />
-                        ) : (
-                          <div style={{ width: 128, height: "100%" }} />
-                        )}
-                        {p.contentType === "VIDEO" && <span style={{ position: "absolute", right: 6, bottom: 6, background: "rgba(0,0,0,.6)", color: "#fff", borderRadius: 999, fontSize: 11, padding: "2px 7px" }}>Video</span>}
-                      </a>
-                    ))}
-                  </div>
+                {saveError && <Text as="p" variant="bodySm" tone="critical">{saveError}</Text>}
+                {dirty && (
+                  <InlineStack gap="200" blockAlign="center" align="end">
+                    <Text as="span" variant="bodySm" tone="subdued">{changes}</Text>
+                    <Button onClick={discard} disabled={saving || busy}>Discard</Button>
+                    <Button variant="primary" onClick={() => void save()} loading={saving || busy} disabled={!approvals.ok && pending.length > 0}>
+                      Save
+                    </Button>
+                  </InlineStack>
                 )}
-                <Box>
-                  <Text as="p" variant="bodySm" tone="subdued">To remove one, open it from Submissions → Approved and delete it there.</Text>
-                </Box>
               </BlockStack>
             </Card>
           </BlockStack>

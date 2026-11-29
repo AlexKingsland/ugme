@@ -118,3 +118,19 @@ export async function completeBrandUpload(
   await onSubmissionApproved(sub.id);
   return { ok: true, submissionId: sub.id };
 }
+
+/**
+ * Delete some of the store's own posts on one wall (files, row, wall refresh).
+ * Only brand posts on this store's wall are touched; returns how many were deleted.
+ */
+export async function deleteBrandPosts(shop: { id: string }, campaignId: string, ids: string[]): Promise<number> {
+  if (!ids.length) return 0;
+  const { deleteSubmissionCompletely } = await import("./privacy.server");
+  const mine = await prisma.submission.findMany({
+    where: { id: { in: ids.slice(0, 200) }, campaignId, fromBrand: true, campaign: { shopId: shop.id } },
+    select: { id: true },
+  });
+  let n = 0;
+  for (const s of mine) if (await deleteSubmissionCompletely(s.id)) n++;
+  return n;
+}

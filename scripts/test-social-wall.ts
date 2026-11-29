@@ -470,7 +470,22 @@ section("Brand posts");
         shown,
       );
       check("brand upload: doesn't use up the wall's customer spot", wall.wall?.spotsLeft === 1, wall.wall);
-      await prisma.submission.delete({ where: { id: done.submissionId } });
+
+      // Removing brand posts from the page (× then Save)
+      const { deleteBrandPosts } = await import("../app/utils/brand-posts.server");
+      const buyer = await prisma.customer.create({ data: { shopId: shopRow.id, email: `buyer-${Date.now()}@example.com` } });
+      const custPost = await prisma.submission.create({ data: { campaignId: pw.id, customerId: buyer.id, status: "APPROVED", contentType: "PHOTO", contentUrl: "https://example.com/c.jpg", rightsAccepted: true } });
+      const otherWall = await mkWall("Test wall — other brand", { contentType: "PHOTO", productScope: "ALL", products: "[]" });
+      const elsewhere = await prisma.submission.create({ data: { campaignId: otherWall.id, customerId: brand.id, status: "APPROVED", fromBrand: true, contentType: "PHOTO", contentUrl: "https://example.com/o.jpg", rightsAccepted: true } });
+      const wrongShop = await deleteBrandPosts({ id: "someone-else" }, pw.id, [done.submissionId]);
+      check("brand delete: another store can't delete them", wrongShop === 0 && !!(await prisma.submission.findUnique({ where: { id: done.submissionId } })));
+      const n = await deleteBrandPosts({ id: shopRow.id }, pw.id, [done.submissionId, custPost.id, elsewhere.id]);
+      check("brand delete: only this wall's brand posts are deleted", n === 1 && !(await prisma.submission.findUnique({ where: { id: done.submissionId } })) && !!(await prisma.submission.findUnique({ where: { id: custPost.id } })) && !!(await prisma.submission.findUnique({ where: { id: elsewhere.id } })), n);
+      const fileGone = await fetch(link.uploadUrl.split("?")[0]).then((r) => r.status);
+      check("brand delete: the file is deleted from storage", fileGone === 404, fileGone);
+      const after = JSON.parse((await get(`canvas`, undefined, { wall: pw.id })).text);
+      check("brand delete: gone from the wall", !after.items?.some((i: any) => i.id === done.submissionId));
+      await prisma.submission.deleteMany({ where: { id: { in: [custPost.id, elsewhere.id] } } });
     }
   }
 }
