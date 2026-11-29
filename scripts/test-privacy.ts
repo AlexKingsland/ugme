@@ -42,6 +42,19 @@ const { uploadToR2, headObject } = await import("../app/utils/r2.server");
 const route = await import("../app/routes/webhooks.compliance");
 
 const SHOP = `privacy-test-${Date.now()}.myshopify.com`;
+
+// What Shopify says when the app asks "is the app still installed?" (install-check.server)
+let shopifySays: "installed" | "uninstalled" | "down" = "uninstalled";
+const realFetch = globalThis.fetch;
+globalThis.fetch = (async (input: any, init?: RequestInit) => {
+  const url = new URL(typeof input === "string" ? input : input.url ?? String(input));
+  if (url.hostname === SHOP && url.pathname.endsWith("/graphql.json") && String(init?.body || "").includes("AppStillInstalled")) {
+    if (shopifySays === "down") return new Response("upstream error", { status: 503 });
+    if (shopifySays === "uninstalled") return new Response(JSON.stringify({ errors: "[API] Invalid API key or access token" }), { status: 401 });
+    return new Response(JSON.stringify({ data: { shop: { id: "gid://shopify/Shop/1" } } }), { status: 200, headers: { "Content-Type": "application/json" } });
+  }
+  return realFetch(input, init);
+}) as typeof fetch;
 const uninstallRoute = await import("../app/routes/webhooks.app.uninstalled");
 const send = async (topic: string, body: unknown, sign = true) => {
   const raw = JSON.stringify(body);
@@ -66,7 +79,8 @@ const send = async (topic: string, body: unknown, sign = true) => {
     return res.status;
   } catch (e) {
     if (e instanceof Response) return e.status;
-    throw e;
+    return 500; // an error thrown by the handler → Shopify gets a 500 and retries
+
   }
 };
 
@@ -162,11 +176,41 @@ try {
   );
   check("uninstall: posts and files kept until shop/redact", !!(await headObject(c3.key)));
 
+  // ── a late app/uninstalled (Shopify retried it) arriving after the store reinstalled ──
+  const paidAgain = { planTier: "STARTER" as const, shopifySubscriptionId: "gid://shopify/AppSubscription/2", pixelActivatedAt: new Date(), pixelActivatedApp: "test" };
+  await prisma.session.create({ data: { id: `offline_${SHOP}`, shop: SHOP, state: "x", accessToken: "new-token" } });
+  await prisma.shop.update({ where: { id: shop.id }, data: paidAgain });
+  shopifySays = "installed";
+  const late = await send("app/uninstalled", { id: 1, myshopify_domain: SHOP });
+  const afterLate = await prisma.shop.findUnique({ where: { id: shop.id } });
+  check(
+    "late uninstall after a reinstall is ignored (login, plan and tracking kept)",
+    late === 200 && (await prisma.session.count({ where: { shop: SHOP } })) === 1 && afterLate?.planTier === "STARTER" && !!afterLate.pixelActivatedAt,
+    { late, plan: afterLate?.planTier },
+  );
+
+  // ── uninstall while Shopify can't be reached → retried later, nothing changed ──
+  shopifySays = "down";
+  const unsure = await send("app/uninstalled", { id: 1, myshopify_domain: SHOP });
+  check("uninstall when Shopify can't confirm → 503 so it's retried, nothing changed", unsure === 503 && (await prisma.session.count({ where: { shop: SHOP } })) === 1 && (await prisma.shop.findUnique({ where: { id: shop.id } }))?.planTier === "STARTER", unsure);
+
+  // ── the real uninstall (token revoked) with a login on file → reset ──
+  shopifySays = "uninstalled";
+  const real = await send("app/uninstalled", { id: 1, myshopify_domain: SHOP });
+  const afterReal = await prisma.shop.findUnique({ where: { id: shop.id } });
+  check("real uninstall (token revoked) → login removed, Free, tracking forgotten", real === 200 && (await prisma.session.count({ where: { shop: SHOP } })) === 0 && afterReal?.planTier === "FREE" && !afterReal.pixelActivatedAt, real);
+
   // ── shop redact for a store that reinstalled → nothing deleted ──
   await prisma.session.create({ data: { id: `offline_${SHOP}`, shop: SHOP, state: "x", accessToken: "t" } });
-  await prisma.shop.update({ where: { id: shop.id }, data: { brandName: "Reopened" } }); // the app was opened again
-  check("shop redact after a reinstall is skipped", (await send("shop/redact", { shop_domain: SHOP })) === 200 && !!(await prisma.shop.findUnique({ where: { shopDomain: SHOP } })) && !!(await headObject(c3.key)));
+  shopifySays = "installed";
+  // The store's record hasn't changed for 3 days — the old "updated in the last 47h" rule deleted this store
+  await prisma.$executeRawUnsafe(`UPDATE "Shop" SET "updatedAt" = NOW() - INTERVAL '3 days' WHERE id = $1`, shop.id);
+  check("shop redact after a reinstall is skipped (even if nothing changed for days)", (await send("shop/redact", { shop_domain: SHOP })) === 200 && !!(await prisma.shop.findUnique({ where: { shopDomain: SHOP } })) && !!(await headObject(c3.key)));
+  // Shopify unreachable during shop/redact → fail so it's retried; nothing deleted
+  shopifySays = "down";
+  check("shop redact when Shopify can't confirm → error (retried), nothing deleted", (await send("shop/redact", { shop_domain: SHOP })) === 500 && !!(await prisma.shop.findUnique({ where: { shopDomain: SHOP } })) && !!(await headObject(c3.key)));
   await prisma.session.deleteMany({ where: { shop: SHOP } }); // uninstalled again
+  shopifySays = "uninstalled";
 
   // ── shop redact → everything gone ──
   check("shop redact accepted", (await send("shop/redact", { shop_domain: SHOP, shop_id: 1 })) === 200);

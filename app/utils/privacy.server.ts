@@ -7,6 +7,7 @@
  *
  * Everything here is idempotent: Shopify may send the same request more than once.
  */
+import { appInstallState } from "./install-check.server";
 import prisma from "../db.server";
 import { deleteObject, deletePrefix, extractKeyFromContentUrl } from "./r2.server";
 import { publicKeyFor, refreshWall, wallJsonKey } from "./public-media.server";
@@ -87,17 +88,17 @@ export async function redactShop(shopDomain: string): Promise<{ deletedFiles: nu
   let deletedFiles = 0;
   const shop = await prisma.shop.findUnique({
     where: { shopDomain },
-    select: { id: true, updatedAt: true, campaigns: { select: { id: true } } },
+    select: { id: true, campaigns: { select: { id: true } } },
   });
-  // shop/redact comes 48h after an uninstall. If the store reinstalled since then (it
-  // has a session again and opened the app within that window), keep its data.
-  if (shop && shop.updatedAt.getTime() > Date.now() - 47 * 60 * 60 * 1000) {
-    const sessions = await prisma.session.count({ where: { shop: shopDomain } });
-    if (sessions > 0) {
-      console.log(`[privacy] shop/redact for ${shopDomain} skipped — the store reinstalled the app`);
-      return { deletedFiles: 0, skipped: "reinstalled" };
-    }
+  // shop/redact comes 48h after an uninstall. If the store has reinstalled since, keep
+  // its data — asked of Shopify (does the saved token still work?), not guessed from
+  // timestamps. If Shopify can't be reached, throw so the webhook fails and is retried.
+  const state = await appInstallState(shopDomain);
+  if (state === "installed") {
+    console.log(`[privacy] shop/redact for ${shopDomain} skipped — the store reinstalled the app`);
+    return { deletedFiles: 0, skipped: "reinstalled" };
   }
+  if (state === "unknown") throw new Error(`[privacy] couldn't confirm ${shopDomain} is uninstalled — retry shop/redact later`);
   // Every upload for the store sits under "<shopDomain>/" (and "public/<shopDomain>/" once approved)
   for (const prefix of [`${shopDomain}/`, publicKeyFor(`${shopDomain}/`)]) {
     deletedFiles += await deletePrefix(prefix).catch((e) => {
