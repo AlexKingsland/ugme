@@ -276,26 +276,21 @@ async function findOrCreateCustomer(shopId: string, shopifyCustomerId: string, a
   return customer;
 }
 
-/** Fetch customer email from Shopify Admin REST API */
-async function fetchCustomerEmail(shopDomain: string, accessToken: string, customerId: string): Promise<string | null> {
+/** Fetch the customer's email from the GraphQL Admin API (the REST Admin API is legacy). */
+async function fetchCustomerEmail(shopDomain: string, _accessToken: string, customerId: string): Promise<string | null> {
   try {
-    const res = await fetch(
-      `https://${shopDomain}/admin/api/2024-10/customers/${customerId}.json?fields=id,email`,
-      {
-        headers: {
-          "X-Shopify-Access-Token": accessToken,
-          "Content-Type": "application/json",
-        },
-      }
-    );
-    if (!res.ok) {
-      console.log("[UGME] fetchCustomerEmail failed:", res.status, await res.text().catch(() => ""));
+    const { admin } = await unauthenticated.admin(shopDomain);
+    const gid = customerId.startsWith("gid://") ? customerId : `gid://shopify/Customer/${customerId}`;
+    const res = await admin.graphql(`#graphql
+      query WallCustomerEmail($id: ID!) { customer(id: $id) { id email } }`, { variables: { id: gid } });
+    const body: any = await res.json();
+    if (body?.errors?.length) {
+      console.log("[UGME] fetchCustomerEmail failed:", JSON.stringify(body.errors).slice(0, 300));
       return null;
     }
-    const data = await res.json();
-    console.log("[UGME] fetchCustomerEmail result:", data?.customer?.email);
-    return data?.customer?.email || null;
-  } catch {
+    return body?.data?.customer?.email || null;
+  } catch (err) {
+    console.log("[UGME] fetchCustomerEmail failed:", err);
     return null;
   }
 }

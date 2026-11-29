@@ -70,8 +70,8 @@ globalThis.fetch = (async (input: any, init?: RequestInit) => {
   if (url.hostname.endsWith("resend.com")) throw new Error("tests must never send real email");
   if (!url.hostname.endsWith(".myshopify.com")) return realFetch(input, init);
   const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
-  const rest = /\/customers\/(\d+)\.json/.exec(url.pathname);
-  if (rest) return json({ customer: { id: Number(rest[1]), email: `customer${rest[1]}@example.com` } });
+  // The app must use the GraphQL Admin API only (App Store requirement 2.2.4)
+  if (/\/admin\/api\/[^/]+\/.+\.json$/.test(url.pathname) && !url.pathname.endsWith("/graphql.json")) throw new Error(`REST Admin API call: ${url.pathname}`);
   if (url.pathname.endsWith("/graphql.json")) {
     const raw = init?.body ?? (typeof input !== "string" && input.text ? await input.text() : "{}");
     const { query = "", variables = {} } = JSON.parse(String(raw));
@@ -87,6 +87,10 @@ globalThis.fetch = (async (input: any, init?: RequestInit) => {
       return json({ data: { nodes: (variables.ids as string[]).map((id) => ({ id, status: "ACTIVE", publishedAt: unpublished.has(id) ? null : "2026-01-01T00:00:00Z" })) } });
     }
     if (op === "WallCustomerName") return json({ data: { customer: { firstName: "Sam", lastName: "kingsland" } } });
+    if (op === "WallCustomerEmail") {
+      const id = /Customer\/(\d+)/.exec(String(variables.id))?.[1] || "";
+      return json({ data: { customer: { id: variables.id, email: `customer${id}@example.com` } } });
+    }
     if (op === "WallShopCurrency") return json({ data: { shop: { currencyCode: "USD" } } });
     if (op === "WallStoreCreditCheck") {
       if (!creditCheckWorks) return json({ errors: [{ message: "Access denied for storeCreditAccounts field.", path: ["customer", "storeCreditAccounts"] }] });
