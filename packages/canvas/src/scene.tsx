@@ -23,6 +23,9 @@ import {
   VELOCITY_LERP,
   clamp,
   generateChunkPlanesCached,
+  pickMediaIndex,
+  NEAR_FADE_START,
+  NEAR_FADE_END,
   ITEMS_PER_CHUNK,
   getChunkUpdateThrottleMs,
   isNearView,
@@ -130,7 +133,16 @@ function MediaPlane({
       absDepth <= DEPTH_FADE_START
         ? 1
         : Math.max(0, 1 - (absDepth - DEPTH_FADE_START) / Math.max(DEPTH_FADE_END - DEPTH_FADE_START, 0.0001));
-    const target = Math.min(gridFade, depthFade * depthFade);
+    // Too close to the camera: fade out before it fills the wall
+    const ahead = camera.position.z - position.z;
+    let nearFade = 0;
+    if (ahead > 0.5) {
+      const persp = camera as THREE.PerspectiveCamera;
+      const viewH = 2 * ahead * Math.tan(((persp.fov || 60) * Math.PI) / 360);
+      const share = Math.max(displayScale.y / viewH, displayScale.x / (viewH * (persp.aspect || 1)));
+      nearFade = share <= NEAR_FADE_START ? 1 : Math.max(0, 1 - (share - NEAR_FADE_START) / (NEAR_FADE_END - NEAR_FADE_START));
+    }
+    const target = Math.min(gridFade, depthFade * depthFade, nearFade);
 
     s.opacity = target < INVIS_THRESHOLD && s.opacity < INVIS_THRESHOLD ? 0 : lerp(s.opacity, target, 0.18);
     const opaque = s.opacity > 0.99;
@@ -201,7 +213,7 @@ function Chunk({
   return (
     <group>
       {planes.map((plane) => {
-        const item = media[plane.mediaIndex % media.length];
+        const item = media[pickMediaIndex(plane.cx, plane.cy, plane.cz, plane.slot, density, media.length)];
         if (!item) return null;
         return (
           <MediaPlane

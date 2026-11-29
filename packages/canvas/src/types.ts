@@ -75,7 +75,11 @@ export type PlaneData = {
   id: string;
   position: THREE.Vector3;
   scale: THREE.Vector3;
-  mediaIndex: number;
+  /** Which chunk and slot the tile is in — picks its post (see pickMediaIndex) */
+  cx: number;
+  cy: number;
+  cz: number;
+  slot: number;
 };
 
 export type SelectedMedia = {

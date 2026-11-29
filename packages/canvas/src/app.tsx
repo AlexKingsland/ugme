@@ -1,6 +1,6 @@
 import * as React from "react";
 import { peekLoaded, preloadMedia, releaseMedia, retainMedia } from "./media-loader";
-import { CHUNK_OFFSETS, INITIAL_CAMERA_Z, RENDER_DISTANCE, clampDensity, generateChunkPlanesCached, isNearView } from "./utils";
+import { CHUNK_OFFSETS, INITIAL_CAMERA_Z, RENDER_DISTANCE, clampDensity, generateChunkPlanesCached, isNearView, NEAR_FADE_END, pickMediaIndex } from "./utils";
 import { MediaOverlay } from "./overlay";
 import { syncViewsToCart } from "./attribution";
 import { InfiniteScene, type SceneHandlers } from "./scene";
@@ -218,7 +218,10 @@ export function UgmeCanvasApp({ options, root }: { options: CanvasOptions; root:
       for (const p of generateChunkPlanesCached(o.dx, o.dy, o.dz, density)) {
         const { x, y, z } = p.position;
         if (!isNearView(x, y, z, 0, 0, INITIAL_CAMERA_Z)) continue;
-        const item = media[p.mediaIndex % media.length];
+        // Tiles right in front of the camera are faded out (see NEAR_FADE_END) — don't wait for them
+        const aheadZ = INITIAL_CAMERA_Z - z;
+        if (aheadZ > 0 && p.scale.y / (1.1547 * aheadZ) > NEAR_FADE_END) continue;
+        const item = media[pickMediaIndex(p.cx, p.cy, p.cz, p.slot, density, media.length)];
         if (!item) continue;
         // Closer (bigger on screen) and more central tiles first
         const ahead = Math.max(INITIAL_CAMERA_Z - z, 1);

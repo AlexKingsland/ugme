@@ -15,16 +15,24 @@ export const VELOCITY_DECAY = 0.9;
 export const INITIAL_CAMERA_Z = 50;
 export const ITEMS_PER_CHUNK = 5;
 /**
+ * The largest a tile may look before it fades out, as a share of the wall's height
+ * (or width, whichever it fills more). Tiles drifting right up to the camera used to
+ * cover the whole wall; 0.44 is about the biggest tile in the default view.
+ */
+export const NEAR_FADE_START = 0.44;
+export const NEAR_FADE_END = 0.56;
+/**
  * Posts per chunk the "Density" block setting can choose (default ITEMS_PER_CHUNK).
- * Caps come from the density benchmark (Nov 2026, software-rendered GPU as the worst case):
- *  - desktop 8: ~135 textures in use (budget 160), no frames over 50 ms while flying;
- *    9 went to 149 textures and dropped frames.
- *  - phones 5: already ~92 textures (budget 90); 6+ went over and fell below 30 fps
- *    with 4x CPU throttling. So phones never go denser than the default.
+ * Caps come from the density benchmark (Nov 2026) on a 1,000-post wall (the wall's max),
+ * with a software-rendered GPU as the worst case:
+ *  - desktop 7: ~149 textures in use (budget 160), no frames over 50 ms while flying;
+ *    8 went to 173 textures and dropped frames.
+ *  - phones 4 (4x CPU throttle): ~84 textures (budget 90), 56 fps while flying;
+ *    5 went to 106 textures and 34 fps. So phones show at most 4.
  */
 export const DENSITY_MIN = 2;
-export const DENSITY_MAX = 8;
-export const DENSITY_MAX_TOUCH = 5;
+export const DENSITY_MAX = 7;
+export const DENSITY_MAX_TOUCH = 4;
 export const clampDensity = (v: unknown, touch = false) => {
   const max = touch ? DENSITY_MAX_TOUCH : DENSITY_MAX;
   const n = Math.round(Number(v));
@@ -90,7 +98,10 @@ const generateChunkPlanes = (cx: number, cy: number, cz: number, perChunk: numbe
         cz * CHUNK_SIZE + r(2) * CHUNK_SIZE,
       ),
       scale: new THREE.Vector3(size, size, 1),
-      mediaIndex: Math.floor(r(5) * 1_000_000),
+      cx,
+      cy,
+      cz,
+      slot: i,
     });
   }
   return planes;
@@ -113,6 +124,64 @@ export const generateChunkPlanesCached = (cx: number, cy: number, cz: number, pe
   }
   return planes;
 };
+
+// ── which post goes on which tile ────────────────────────────────────────────
+// Tiles used to pick a random post each, so the same post often sat right next to
+// itself. Now each chunk shows a block of different posts, and neighbouring chunks
+// (sides, edges and corners) get different blocks whenever the wall has enough posts.
+// The post list is shuffled first, so posts uploaded together (several photos of
+// the same thing) don't end up side by side.
+
+const permCache = new Map<number, number[]>();
+function shuffled(len: number): number[] {
+  let p = permCache.get(len);
+  if (p) return p;
+  p = Array.from({ length: len }, (_, i) => i);
+  for (let i = len - 1; i > 0; i--) {
+    const j = Math.floor(seededRandom(i * 7919 + len) * (i + 1));
+    [p[i], p[j]] = [p[j], p[i]];
+  }
+  if (permCache.size > 8) permCache.clear();
+  permCache.set(len, p);
+  return p;
+}
+
+const NEIGHBOURS: Array<[number, number, number]> = [];
+for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) NEIGHBOURS.push([dx, dy, dz]);
+const mod = (a: number, n: number) => ((a % n) + n) % n;
+
+/** Multipliers so a chunk's block number differs from as many of its 26 neighbours as possible. */
+const coeffCache = new Map<number, [number, number, number]>();
+function blockCoeffs(blocks: number): [number, number, number] {
+  let c = coeffCache.get(blocks);
+  if (c) return c;
+  c = [1, 3, 9];
+  let best = -1;
+  const lim = Math.min(blocks, 16);
+  for (let a = 1; a < lim && best < 26; a++)
+    for (let b = 1; b < lim && best < 26; b++)
+      for (let k = 1; k < lim && best < 26; k++) {
+        let distinct = 0;
+        for (const [dx, dy, dz] of NEIGHBOURS) if ((dx || dy || dz) && mod(a * dx + b * dy + k * dz, blocks) !== 0) distinct++;
+        if (distinct > best) {
+          best = distinct;
+          c = [a, b, k];
+        }
+      }
+  coeffCache.set(blocks, c);
+  return c;
+}
+
+/** Index into the post list for one tile. */
+export function pickMediaIndex(cx: number, cy: number, cz: number, slot: number, perChunk: number, len: number): number {
+  if (len <= 0) return 0;
+  const perm = shuffled(len);
+  if (len <= perChunk) return perm[mod(hashString(`${cx},${cy},${cz}`) + slot, len)];
+  const blocks = Math.floor(len / perChunk);
+  const [a, b, k] = blockCoeffs(blocks);
+  const block = mod(a * cx + b * cy + k * cz, blocks);
+  return perm[block * perChunk + slot];
+}
 
 export const getChunkUpdateThrottleMs = (isZooming: boolean, zoomSpeed: number) =>
   zoomSpeed > 1.0 ? 500 : isZooming ? 400 : 100;
