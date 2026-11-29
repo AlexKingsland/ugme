@@ -328,10 +328,15 @@ export default function BrandPosts() {
                 {posts.length === 0 ? (
                   <Text as="p" tone="subdued">None yet.</Text>
                 ) : (
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(110px, 1fr))", gap: 12 }}>
+                  // Each post at its own shape, like on the wall (no cropping)
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
                     {posts.map((p) => (
-                      <a key={p.id} href={`/app/library/${p.id}`} style={{ display: "block", aspectRatio: "4 / 5", borderRadius: 10, overflow: "hidden", background: "var(--p-color-bg-surface-secondary)", position: "relative" }} title={p.caption || ""}>
-                        {p.thumb && <img src={p.thumb} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
+                      <a key={p.id} href={`/app/library/${p.id}`} style={{ display: "block", height: 160, minWidth: 90, maxWidth: "100%", borderRadius: 10, overflow: "hidden", background: "var(--p-color-bg-surface-secondary)", position: "relative" }} title={p.caption || ""}>
+                        {p.thumb ? (
+                          <img src={p.thumb} alt="" style={{ height: "100%", width: "auto", maxWidth: "100%", objectFit: "contain", display: "block" }} />
+                        ) : (
+                          <div style={{ width: 128, height: "100%" }} />
+                        )}
                         {p.contentType === "VIDEO" && <span style={{ position: "absolute", right: 6, bottom: 6, background: "rgba(0,0,0,.6)", color: "#fff", borderRadius: 999, fontSize: 11, padding: "2px 7px" }}>Video</span>}
                       </a>
                     ))}
