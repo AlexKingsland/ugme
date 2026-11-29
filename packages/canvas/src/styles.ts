@@ -20,16 +20,24 @@ export const CSS = `
 .ugme-canvas--idle,.ugme-canvas--idle .ugme-canvas__gl,.ugme-canvas--idle canvas{touch-action:pan-y pinch-zoom!important}
 .ugme-enter{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:16px;margin:0;
   border:0;background:transparent;cursor:pointer;touch-action:pan-y pinch-zoom;-webkit-tap-highlight-color:transparent;font:inherit}
-.ugme-canvas .ugme-bar{position:absolute;left:50%;bottom:14px;z-index:2;display:inline-flex;align-items:center;height:42px;padding:0 4px;border-radius:999px;
-  background:#111;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.22);transform:translateX(-50%);transition:transform .2s ease,box-shadow .2s ease;white-space:nowrap}
-.ugme-canvas.ugme-canvas--idle:hover .ugme-bar{transform:translateX(-50%) scale(1.05);box-shadow:0 12px 28px rgba(0,0,0,.28)}
-.ugme-canvas .ugme-bar__item{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 14px;margin:0;border:0;border-radius:999px;background:transparent;
-  color:#fff!important;font:inherit;font-size:14px;font-weight:600;line-height:1;text-decoration:none!important;cursor:pointer;transition:background-color .15s ease;
-  -webkit-tap-highlight-color:transparent}
-.ugme-canvas .ugme-bar__item:hover,.ugme-canvas .ugme-bar__item:focus-visible{background:rgba(255,255,255,.14)}
-.ugme-canvas .ugme-bar__item:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.ugme-canvas .ugme-bar{position:absolute;left:50%;bottom:14px;z-index:2;display:flex;align-items:center;gap:10px;transform:translateX(-50%);white-space:nowrap}
+.ugme-canvas .ugme-bar__item{display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 17px;margin:0;border-radius:999px;font:inherit;font-size:14px;font-weight:600;
+  line-height:1;text-decoration:none!important;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .2s ease,box-shadow .2s ease}
 .ugme-canvas .ugme-bar__item svg{width:15px;height:15px}
-.ugme-canvas .ugme-bar__divider{width:1px;height:18px;background:rgba(255,255,255,.28);margin:0 2px}
+.ugme-canvas .ugme-bar__explore{border:0;background:#111;color:#fff!important;box-shadow:0 8px 22px rgba(0,0,0,.24)}
+.ugme-canvas .ugme-bar__share{border:1px solid rgba(0,0,0,.12);background:rgba(255,255,255,.94);color:#111!important;box-shadow:0 6px 18px rgba(0,0,0,.14);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.ugme-canvas.ugme-canvas--idle:hover .ugme-bar__explore{transform:scale(1.06)}
+.ugme-canvas .ugme-bar__item:hover,.ugme-canvas .ugme-bar__item:focus-visible{transform:scale(1.08);box-shadow:0 12px 28px rgba(0,0,0,.28)}
+.ugme-canvas .ugme-bar__item:active{transform:scale(.97)}
+.ugme-canvas .ugme-bar__item:focus-visible{outline:2px solid #111;outline-offset:3px}
+.ugme-canvas .ugme-canvas__top{position:absolute;top:12px;right:12px;z-index:3;display:flex;align-items:center;gap:8px}
+.ugme-canvas .ugme-canvas__top .ugme-canvas__exit{position:static}
+.ugme-canvas .ugme-canvas__share--top{position:static;height:40px;padding:0 16px 0 13px;font-size:14px;background:rgba(255,255,255,.94);color:#111!important;
+  border:1px solid rgba(0,0,0,.12);box-shadow:0 6px 18px rgba(0,0,0,.14);animation:ugme-exit-in .35s .25s backwards ease-out}
+.ugme-canvas .ugme-canvas__fsnote--bottom{top:auto;bottom:16px;max-width:calc(100% - 32px)}
+@media (max-width:480px){.ugme-canvas .ugme-canvas__long{display:none}.ugme-canvas .ugme-canvas__top{gap:6px}
+  .ugme-canvas .ugme-canvas__share--top,.ugme-canvas .ugme-canvas__top .ugme-canvas__exit{padding:0 13px 0 11px;font-size:13px}}
 .ugme-enter:focus-visible{outline:2px solid #111;outline-offset:-4px}
 .ugme-canvas__exit{position:absolute;top:12px;right:12px;z-index:3;display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 16px 0 13px;
   border-radius:999px;border:0;background:#111;color:#fff;font:600 14px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;

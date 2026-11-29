@@ -538,26 +538,23 @@ export function UgmeCanvasApp({ options, root }: { options: CanvasOptions; root:
             </button>
           )}
           {!entered && (
-            // One bar for both actions before the wall is entered: Explore · Get featured
+            // Two buttons side by side before the wall is entered: Explore (main) and Get featured
             <div className="ugme-bar">
               <button type="button" className="ugme-bar__item ugme-bar__explore" onClick={enter} aria-label="Explore the social wall">
                 Explore
                 <ArrowIcon />
               </button>
               {options.share && options.shareUrl && !wallFull && (
-                <>
-                  <span className="ugme-bar__divider" aria-hidden="true" />
-                  <a className="ugme-bar__item ugme-bar__share" href={options.shareUrl}>
-                    <ShareIcon />
-                    <span>{options.shareLabel || "Get featured"}</span>
-                  </a>
-                </>
+                <a className="ugme-bar__item ugme-bar__share" href={options.shareUrl}>
+                  <ShareIcon />
+                  <span>{options.shareLabel || "Get featured"}</span>
+                </a>
               )}
             </div>
           )}
           {full && !selected && (
             <>
-              <div className={`ugme-canvas__fsnote${fsNote ? "" : " ugme-canvas__fsnote--hidden"}`} role="status">
+              <div className={`ugme-canvas__fsnote ugme-canvas__fsnote--bottom${fsNote ? "" : " ugme-canvas__fsnote--hidden"}`} role="status">
                 {touch ? (
                   <>
                     You’re in full screen · tap <b>Exit</b> to leave
@@ -568,13 +565,23 @@ export function UgmeCanvasApp({ options, root }: { options: CanvasOptions; root:
                   </>
                 )}
               </div>
-              <button type="button" className="ugme-canvas__exit" onClick={leave}>
-                <CloseIcon />
-                <span>Exit full screen</span>
-              </button>
+              <div className="ugme-canvas__top">
+                {options.share && options.shareUrl && !wallFull && (
+                  <a className="ugme-canvas__share ugme-canvas__share--top" href={options.shareUrl}>
+                    <ShareIcon />
+                    <span>{options.shareLabel || "Get featured"}</span>
+                  </a>
+                )}
+                <button type="button" className="ugme-canvas__exit" onClick={leave}>
+                  <CloseIcon />
+                  <span>
+                    Exit<span className="ugme-canvas__long"> full screen</span>
+                  </span>
+                </button>
+              </div>
             </>
           )}
-          {entered && options.share && options.shareUrl && !wallFull && (
+          {entered && !full && options.share && options.shareUrl && !wallFull && (
             <a className="ugme-canvas__share" href={options.shareUrl}>
               <ShareIcon />
               <span>{options.shareLabel || "Get featured"}</span>
