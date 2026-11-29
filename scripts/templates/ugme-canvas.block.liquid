@@ -83,7 +83,6 @@
     {%- endif %}
     height: var(--ugme-canvas-height);
     min-height: 320px;
-    border-radius: {{ block.settings.corner_radius }}px;
     overflow: hidden;
   }
   @media screen and (max-width: 749px) {
@@ -220,8 +219,9 @@
       "min": 40,
       "max": 100,
       "step": 5,
-      "unit": "vh",
-      "default": 80
+      "unit": "%",
+      "default": 70,
+      "info": "Share of the screen's height."
     },
     {
       "type": "range",
@@ -230,24 +230,15 @@
       "min": 40,
       "max": 100,
       "step": 5,
-      "unit": "vh",
-      "default": 70
+      "unit": "%",
+      "default": 70,
+      "info": "Share of the screen's height."
     },
     {
       "type": "checkbox",
       "id": "full_width",
       "label": "Full width",
       "default": true
-    },
-    {
-      "type": "range",
-      "id": "corner_radius",
-      "label": "Corner radius",
-      "min": 0,
-      "max": 32,
-      "step": 2,
-      "unit": "px",
-      "default": 0
     },
     {
       "type": "range",

@@ -1,6 +1,6 @@
 // Injected once per page. Class names are prefixed so theme CSS can't collide.
 export const CSS = `
-.ugme-canvas{display:block!important;position:relative;width:100%;height:var(--ugme-canvas-height,80vh);min-height:320px;overflow:hidden;
+.ugme-canvas{display:block!important;position:relative;width:100%;height:var(--ugme-canvas-height,70vh);min-height:320px;overflow:hidden;
   background:var(--ugme-canvas-bg,#fff);touch-action:none;outline:none;-webkit-user-select:none;user-select:none;
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 .ugme-canvas--banner{height:auto!important;min-height:0!important;touch-action:auto;-webkit-user-select:auto;user-select:auto}
