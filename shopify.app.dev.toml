@@ -3,7 +3,7 @@
 # Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
 
 client_id = "2ba8e784637a603cdcf5452050300d9a"
-name = "Social Wall (dev)"
+name = "CloverKit - Social Wall (dev)"
 application_url = "https://example.com" # set by `shopify app dev`
 embedded = true
 
