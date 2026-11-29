@@ -42,10 +42,12 @@ const { uploadToR2, headObject } = await import("../app/utils/r2.server");
 const route = await import("../app/routes/webhooks.compliance");
 
 const SHOP = `privacy-test-${Date.now()}.myshopify.com`;
+const uninstallRoute = await import("../app/routes/webhooks.app.uninstalled");
 const send = async (topic: string, body: unknown, sign = true) => {
   const raw = JSON.stringify(body);
   const hmac = crypto.createHmac("sha256", "test-secret").update(raw).digest("base64");
-  const req = new Request("https://localhost:3458/webhooks/compliance", {
+  const path = topic === "app/uninstalled" ? "app/uninstalled" : "compliance";
+  const req = new Request(`https://localhost:3458/webhooks/${path}`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -60,7 +62,7 @@ const send = async (topic: string, body: unknown, sign = true) => {
     body: raw,
   });
   try {
-    const res = await route.action({ request: req, params: {}, context: {} } as any);
+    const res = await (topic === "app/uninstalled" ? uninstallRoute : route).action({ request: req, params: {}, context: {} } as any);
     return res.status;
   } catch (e) {
     if (e instanceof Response) return e.status;
@@ -148,6 +150,17 @@ try {
   const rmMail = mailsNow().find((m) => /removed their post/.test(m)) || "";
   check("…store told to take it down within 30 days", /bob@example\.com/.test(rmMail) && /within 30 days/.test(rmMail), rmMail.slice(0, 200));
   check("another customer can't remove it", (await proxyPost(`account/submission/${c3.s.id}/delete`, "", { customerId: "5002" })).status === 404);
+
+  // ── uninstall → Free plan, and sales tracking set up again on the next install ──
+  await prisma.shop.update({ where: { id: shop.id }, data: { planTier: "STARTER", shopifySubscriptionId: "gid://shopify/AppSubscription/1", pixelActivatedAt: new Date(), pixelActivatedApp: "test" } });
+  const un = await send("app/uninstalled", { id: 1, myshopify_domain: SHOP });
+  const afterUninstall = await prisma.shop.findUnique({ where: { id: shop.id } });
+  check(
+    "uninstall: plan back to Free and pixel forgotten (so a reinstall turns tracking on again)",
+    un === 200 && afterUninstall?.planTier === "FREE" && !afterUninstall.shopifySubscriptionId && !afterUninstall.pixelActivatedAt && !afterUninstall.pixelActivatedApp,
+    { un, afterUninstall: afterUninstall && { planTier: afterUninstall.planTier, pixel: afterUninstall.pixelActivatedAt } },
+  );
+  check("uninstall: posts and files kept until shop/redact", !!(await headObject(c3.key)));
 
   // ── shop redact for a store that reinstalled → nothing deleted ──
   await prisma.session.create({ data: { id: `offline_${SHOP}`, shop: SHOP, state: "x", accessToken: "t" } });

@@ -16,8 +16,13 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   // Shopify cancels the app's subscription on uninstall. Drop to Free now, so a
   // reinstall starts on Free and the merchant can subscribe again (the plan is
   // also re-checked with Shopify whenever the app opens).
+  // Shopify also removes the app's web pixel, so forget it was set up: a reinstall
+  // turns sales tracking back on (ensurePixelOnce) instead of leaving it off.
   await db.shop
-    .update({ where: { shopDomain: shop }, data: { planTier: "FREE", shopifySubscriptionId: null } })
+    .update({
+      where: { shopDomain: shop },
+      data: { planTier: "FREE", shopifySubscriptionId: null, pixelActivatedAt: null, pixelActivatedApp: null },
+    })
     .catch(() => {}); // no Shop row yet — nothing to reset
 
   return new Response();
