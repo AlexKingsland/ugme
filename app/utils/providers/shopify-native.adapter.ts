@@ -32,7 +32,7 @@ export const shopifyNativeAdapter: SubscriptionProviderAdapter = {
     const response = await ctx.admin.graphql(
       `#graphql
         query {
-          codeDiscountNodes(first: 1) {
+          discountNodes(first: 1) {
             edges {
               node {
                 id

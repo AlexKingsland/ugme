@@ -89,7 +89,7 @@ export async function createCustomerDiscountCode(admin: AdminGraphqlClient, inpu
         code: input.code,
         startsAt: new Date().toISOString(),
         endsAt: input.endsAt ? input.endsAt.toISOString() : null,
-        customerSelection: { customers: { add: [customerGid(input.shopifyCustomerId)] } },
+        context: { customers: { add: [customerGid(input.shopifyCustomerId)] } },
         customerGets: { value, items: { all: true } },
         minimumRequirement: input.minimumSubtotal
           ? { subtotal: { greaterThanOrEqualToSubtotal: input.minimumSubtotal.toFixed(2) } }

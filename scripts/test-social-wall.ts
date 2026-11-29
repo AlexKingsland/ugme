@@ -62,6 +62,7 @@ let storeCreditMode: "ok" | "userError" | "network" | "landedButError" = "ok";
 let creditCheckWorks = true; // false = app lacks read_store_credit_accounts
 const creditsGiven: { amount: string; createdAt: string }[] = [];
 const mockLog: string[] = [];
+const apiVersionsSeen = new Set<string>();
 
 // ── mocked Shopify Admin API (everything else hits the network: the bucket) ──
 const realFetch = globalThis.fetch;
@@ -73,6 +74,7 @@ globalThis.fetch = (async (input: any, init?: RequestInit) => {
   // The app must use the GraphQL Admin API only (App Store requirement 2.2.4)
   if (/\/admin\/api\/[^/]+\/.+\.json$/.test(url.pathname) && !url.pathname.endsWith("/graphql.json")) throw new Error(`REST Admin API call: ${url.pathname}`);
   if (url.pathname.endsWith("/graphql.json")) {
+    apiVersionsSeen.add(/\/admin\/api\/([^/]+)\//.exec(url.pathname)?.[1] || "?");
     const raw = init?.body ?? (typeof input !== "string" && input.text ? await input.text() : "{}");
     const { query = "", variables = {} } = JSON.parse(String(raw));
     const op = /(?:query|mutation)\s+(\w+)/.exec(query)?.[1] || "anon";
@@ -89,7 +91,7 @@ globalThis.fetch = (async (input: any, init?: RequestInit) => {
     if (op === "WallCustomerName") return json({ data: { customer: { firstName: "Sam", lastName: "kingsland" } } });
     if (op === "WallCustomerEmail") {
       const id = /Customer\/(\d+)/.exec(String(variables.id))?.[1] || "";
-      return json({ data: { customer: { id: variables.id, email: `customer${id}@example.com` } } });
+      return json({ data: { customer: { id: variables.id, defaultEmailAddress: { emailAddress: `customer${id}@example.com` } } } });
     }
     if (op === "WallShopCurrency") return json({ data: { shop: { currencyCode: "USD" } } });
     if (op === "WallStoreCreditCheck") {
@@ -181,7 +183,7 @@ section("Reward wording");
 
 section("Buyer check against the (mocked) Admin API");
 {
-  const admin = { graphql: (q: string, o?: any) => fetch(`https://${SHOP}/admin/api/2025-01/graphql.json`, { method: "POST", body: JSON.stringify({ query: q, variables: o?.variables }) }) };
+  const admin = { graphql: (q: string, o?: any) => fetch(`https://${SHOP}/admin/api/2026-07/graphql.json`, { method: "POST", body: JSON.stringify({ query: q, variables: o?.variables }) }) };
   const ok = await verifyBuyer(admin, "111", "SPECIFIC", [P1]);
   check("buyer → eligible", ok.status === "eligible", ok);
   check("non-buyer → not_buyer", (await verifyBuyer(admin, "222", "SPECIFIC", [P1])).status === "not_buyer");
@@ -521,7 +523,7 @@ section("Wall data for the new-wall banner");
 section("Rewards");
 const { fulfillReward } = await import("../app/utils/rewards.server");
 const shopArg = { id: shopRow.id, subscriptionProvider: shopRow.subscriptionProvider, providerApiKey: null, providerConnected: false };
-const admin = { graphql: (q: string, o?: any) => fetch(`https://${SHOP}/admin/api/2025-01/graphql.json`, { method: "POST", body: JSON.stringify({ query: q, variables: o?.variables }) }) };
+const admin = { graphql: (q: string, o?: any) => fetch(`https://${SHOP}/admin/api/2026-07/graphql.json`, { method: "POST", body: JSON.stringify({ query: q, variables: o?.variables }) }) };
 {
   // store credit: failure, uncertain, then success
   await prisma.submission.update({ where: { id: submissionId }, data: { status: "APPROVED" } });
@@ -694,6 +696,9 @@ section("CDN publishing (public/ copies in the real dev bucket)");
   if (before === undefined) delete process.env.MEDIA_PUBLIC_BASE_URL;
   else process.env.MEDIA_PUBLIC_BASE_URL = before;
 }
+
+// Every Admin API call (the app's own and the tests') must use the supported version we pin
+check("Admin API: every call uses 2026-07", apiVersionsSeen.size > 0 && [...apiVersionsSeen].every((v) => v === "2026-07"), [...apiVersionsSeen]);
 
 // ── cleanup: R2 test uploads ────────────────────────────────────
 const { deleteObject, extractKeyFromContentUrl, posterKeyFor } = await import("../app/utils/r2.server");

@@ -282,13 +282,13 @@ async function fetchCustomerEmail(shopDomain: string, _accessToken: string, cust
     const { admin } = await unauthenticated.admin(shopDomain);
     const gid = customerId.startsWith("gid://") ? customerId : `gid://shopify/Customer/${customerId}`;
     const res = await admin.graphql(`#graphql
-      query WallCustomerEmail($id: ID!) { customer(id: $id) { id email } }`, { variables: { id: gid } });
+      query WallCustomerEmail($id: ID!) { customer(id: $id) { id defaultEmailAddress { emailAddress } } }`, { variables: { id: gid } });
     const body: any = await res.json();
     if (body?.errors?.length) {
       console.log("[UGME] fetchCustomerEmail failed:", JSON.stringify(body.errors).slice(0, 300));
       return null;
     }
-    return body?.data?.customer?.email || null;
+    return body?.data?.customer?.defaultEmailAddress?.emailAddress || null;
   } catch (err) {
     console.log("[UGME] fetchCustomerEmail failed:", err);
     return null;
