@@ -46,7 +46,8 @@ export type BuyerCheck =
 
 export type OrderNode = {
   cancelledAt: string | null;
-  lineItems: { nodes: { product: { id: string; title: string; handle: string; featuredMedia?: { preview?: { image?: { url?: string } } } } | null }[] };
+  // currentQuantity: units still on the order after refunds and removals (Shopify keeps it up to date)
+  lineItems: { nodes: { currentQuantity?: number | null; product: { id: string; title: string; handle: string; featuredMedia?: { preview?: { image?: { url?: string } } } } | null }[] };
 };
 
 /** Pure part of the check — exported for tests. Orders must be newest first. */
@@ -63,6 +64,9 @@ export function matchPurchasedProducts(
     for (const li of order.lineItems?.nodes ?? []) {
       const p = li.product;
       if (!p || seen.has(p.id)) continue;
+      // Refunded or removed from the order → they don't own it any more (an exchange's
+      // replacement shows up as a new line item and still counts)
+      if (typeof li.currentQuantity === "number" && li.currentQuantity <= 0) continue;
       if (scope === "SPECIFIC" && !wanted.has(p.id)) continue;
       seen.add(p.id);
       found.push({ id: p.id, title: p.title, handle: p.handle || null, imageUrl: p.featuredMedia?.preview?.image?.url || null });

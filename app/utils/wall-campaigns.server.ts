@@ -14,7 +14,7 @@ const BUYER_ORDERS_QUERY = `#graphql
       nodes {
         cancelledAt
         lineItems(first: 50) {
-          nodes { product { id title handle featuredMedia { preview { image { url } } } } }
+          nodes { currentQuantity product { id title handle featuredMedia { preview { image { url } } } } }
         }
       }
     }

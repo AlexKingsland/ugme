@@ -47,15 +47,21 @@ const P1 = { id: "gid://shopify/Product/9001", title: "Test Board", handle: "tes
 const P2 = { id: "gid://shopify/Product/9002", title: "Test Wax", handle: "test-wax", imageUrl: null };
 const P3 = { id: "gid://shopify/Product/9003", title: "Other Thing", handle: "other-thing", imageUrl: null };
 type TP = { id: string; title: string; handle: string; imageUrl: string | null };
-const order = (products: TP[], cancelled = false) => ({
+// qty: units left on each line after refunds/removals (Shopify's currentQuantity); default 1
+const order = (products: TP[], cancelled = false, qty: number[] = []) => ({
   cancelledAt: cancelled ? "2026-10-01T00:00:00Z" : null,
-  lineItems: { nodes: products.map((p) => ({ product: { id: p.id, title: p.title, handle: p.handle, featuredMedia: p.imageUrl ? { preview: { image: { url: p.imageUrl } } } : null } })) },
+  lineItems: { nodes: products.map((p, i) => ({ currentQuantity: qty[i] ?? 1, product: { id: p.id, title: p.title, handle: p.handle, featuredMedia: p.imageUrl ? { preview: { image: { url: p.imageUrl } } } : null } })) },
 });
 // customer id → orders (newest first)
 const ORDERS: Record<string, unknown[]> = {
   "111": [order([P2]), order([P1, P3])], // buyer of P1 + P2
   "222": [order([P3])], // bought something else
   "333": [order([P1], true)], // only a cancelled order
+  "666": [order([P1], false, [0])], // refunded the only P1
+  "667": [order([P1, P3], false, [0, 1])], // refunded P1, kept P3
+  "668": [order([P1], false, [1])], // bought 2, returned 1 → still owns one
+  "669": [order([P2]), order([P1], false, [0])], // exchanged P1 for P2 (replacement is a new order/line)
+  "670": [order([P1], false, [0]), order([P1])], // bought P1 twice, refunded the newer order
   // a regular: 150 orders of other things since buying P1 (needs the 4th page of 50)
   "444": [...Array.from({ length: 150 }, () => order([P3])), order([P1])],
   // bought P1 so long ago it's past the 250 orders we look through
@@ -154,6 +160,20 @@ section("Verified-buyer matching");
   check("several wall products → newest purchase first", m2.status === "eligible" && m2.products.map((p) => p.title).join() === "Test Wax,Test Board", m2);
   check("other products only → not a buyer", matchPurchasedProducts(ORDERS["222"] as any, "SPECIFIC", [P1]).status === "not_buyer");
   check("cancelled orders don't count", matchPurchasedProducts(ORDERS["333"] as any, "SPECIFIC", [P1]).status === "not_buyer");
+  check("refunds: fully refunded product → not a buyer", matchPurchasedProducts(ORDERS["666"] as any, "SPECIFIC", [P1]).status === "not_buyer");
+  const partial = matchPurchasedProducts(ORDERS["667"] as any, "ALL", []);
+  check(
+    "refunds: partly refunded order → only the kept product counts",
+    matchPurchasedProducts(ORDERS["667"] as any, "SPECIFIC", [P1]).status === "not_buyer" && partial.status === "eligible" && partial.products.map((p) => p.id).join() === P3.id,
+    partial,
+  );
+  check("refunds: returned 1 of 2 units → still a buyer", matchPurchasedProducts(ORDERS["668"] as any, "SPECIFIC", [P1]).status === "eligible");
+  check(
+    "refunds: exchange → the replacement counts, the returned item doesn't",
+    matchPurchasedProducts(ORDERS["669"] as any, "SPECIFIC", [P2]).status === "eligible" && matchPurchasedProducts(ORDERS["669"] as any, "SPECIFIC", [P1]).status === "not_buyer",
+  );
+  check("refunds: bought twice, refunded one order → still a buyer", matchPurchasedProducts(ORDERS["670"] as any, "SPECIFIC", [P1]).status === "eligible");
+  check("refunds: orders without the quantity field still count (older data)", matchPurchasedProducts([{ cancelledAt: null, lineItems: { nodes: [{ product: { id: P1.id, title: "x", handle: "x" } }] } }] as any, "SPECIFIC", [P1]).status === "eligible");
   const all = matchPurchasedProducts(ORDERS["111"] as any, "ALL", []);
   check("all-products wall: any order counts, max 3 products, deduped", all.status === "eligible" && all.products.length === 3, all);
   check("no orders → not a buyer", matchPurchasedProducts([], "ALL", []).status === "not_buyer");
@@ -196,6 +216,7 @@ section("Buyer check against the (mocked) Admin API");
   const ok = await verifyBuyer(admin, "111", "SPECIFIC", [P1]);
   check("buyer → eligible", ok.status === "eligible", ok);
   check("non-buyer → not_buyer", (await verifyBuyer(admin, "222", "SPECIFIC", [P1])).status === "not_buyer");
+  check("refunded buyer → not_buyer (through the Admin API)", (await verifyBuyer(admin, "666", "SPECIFIC", [P1])).status === "not_buyer");
   check("GID customer ids accepted", (await verifyBuyer(admin, "gid://shopify/Customer/111", "SPECIFIC", [P1])).status === "eligible");
   graphqlFails = true;
   const err = await verifyBuyer(admin, "111", "SPECIFIC", [P1]);
