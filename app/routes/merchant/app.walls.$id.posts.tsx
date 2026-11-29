@@ -181,6 +181,7 @@ export default function BrandPosts() {
   const { wall, approvals, storage, posts } = useLoaderData<typeof loader>();
   const revalidator = useRevalidator();
   const inputRef = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
   const [caption, setCaption] = useState("");
   const [productIds, setProductIds] = useState<string[]>(wall.products.length === 1 ? [wall.products[0].id] : []);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -269,14 +270,41 @@ export default function BrandPosts() {
                     if (files.length) void upload(files);
                   }}
                 />
-                <InlineStack gap="300" blockAlign="center">
-                  <Button variant="primary" onClick={() => inputRef.current?.click()} disabled={busy || !approvals.ok} loading={busy}>
-                    {`Choose ${wall.word}`}
-                  </Button>
-                  <Text as="span" variant="bodySm" tone="subdued">
-                    {approvals.limit == null ? "Unlimited posts" : `${approvals.used} of ${approvals.limit} posts used${approvals.period === "month" ? " this month" : ""}`} · {storage.usedLabel} of {storage.limitLabel}
-                  </Text>
-                </InlineStack>
+                <div
+                  data-testid="brand-drop"
+                  onDragOver={(e) => {
+                    if (busy || !approvals.ok || !Array.from(e.dataTransfer.types).includes("Files")) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "copy";
+                    setDragging(true);
+                  }}
+                  onDragLeave={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragging(false);
+                    if (busy || !approvals.ok) return;
+                    const files = Array.from(e.dataTransfer.files || []);
+                    if (files.length) void upload(files);
+                  }}
+                  style={{
+                    border: `2px dashed ${dragging ? "#005bd3" : "#c9cccf"}`,
+                    background: dragging ? "#f0f6ff" : "transparent",
+                    borderRadius: 12,
+                    padding: 16,
+                    transition: "border-color .15s, background .15s",
+                  }}
+                >
+                  <InlineStack gap="300" blockAlign="center">
+                    <Button variant="primary" onClick={() => inputRef.current?.click()} disabled={busy || !approvals.ok} loading={busy}>
+                      {`Choose ${wall.word}`}
+                    </Button>
+                    <Text as="span" variant="bodySm" tone="subdued">
+                      or drag them here · {approvals.limit == null ? "Unlimited posts" : `${approvals.used} of ${approvals.limit} posts used${approvals.period === "month" ? " this month" : ""}`} · {storage.usedLabel} of {storage.limitLabel}
+                    </Text>
+                  </InlineStack>
+                </div>
                 {jobs.length > 0 && (
                   <BlockStack gap="200">
                     {jobs.map((j, i) => (
