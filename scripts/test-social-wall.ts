@@ -56,6 +56,10 @@ const ORDERS: Record<string, unknown[]> = {
   "111": [order([P2]), order([P1, P3])], // buyer of P1 + P2
   "222": [order([P3])], // bought something else
   "333": [order([P1], true)], // only a cancelled order
+  // a regular: 150 orders of other things since buying P1 (needs the 4th page of 50)
+  "444": [...Array.from({ length: 150 }, () => order([P3])), order([P1])],
+  // bought P1 so long ago it's past the 250 orders we look through
+  "555": [...Array.from({ length: 260 }, () => order([P3])), order([P1])],
 };
 let graphqlFails = false;
 let storeCreditMode: "ok" | "userError" | "network" | "landedButError" = "ok";
@@ -63,6 +67,7 @@ let creditCheckWorks = true; // false = app lacks read_store_credit_accounts
 const creditsGiven: { amount: string; createdAt: string }[] = [];
 const mockLog: string[] = [];
 const apiVersionsSeen = new Set<string>();
+const buyerPages: Record<string, number> = {};
 
 // ── mocked Shopify Admin API (everything else hits the network: the bucket) ──
 const realFetch = globalThis.fetch;
@@ -82,7 +87,11 @@ globalThis.fetch = (async (input: any, init?: RequestInit) => {
     if (graphqlFails) return json({ errors: [{ message: "Access denied for orders field." }] });
     if (op === "WallBuyerOrders") {
       const id = /customer_id:(\d+)/.exec(variables.q || "")?.[1] || "";
-      return json({ data: { orders: { nodes: ORDERS[id] ?? [] } } });
+      const all = ORDERS[id] ?? [];
+      const start = variables.after ? Number(variables.after) : 0;
+      const end = start + 50;
+      buyerPages[id] = (buyerPages[id] || 0) + 1;
+      return json({ data: { orders: { pageInfo: { hasNextPage: end < all.length, endCursor: end < all.length ? String(end) : null }, nodes: all.slice(start, end) } } });
     }
     if (op === "WallLiveProducts") {
       const unpublished = new Set(["gid://shopify/Product/9002"]); // Test Wax isn't on the Online Store
@@ -193,6 +202,11 @@ section("Buyer check against the (mocked) Admin API");
   graphqlFails = false;
   check("API error (e.g. missing read_orders) → error, never eligible", err.status === "error", err);
   check("wall with no products → error", (await verifyBuyer(admin, "111", "SPECIFIC", [])).status === "error");
+  const regular = await verifyBuyer(admin, "444", "SPECIFIC", [P1]);
+  check("regular who bought 150 orders ago → eligible (reads 4 pages)", regular.status === "eligible" && buyerPages["444"] === 4, { status: regular.status, pages: buyerPages["444"] });
+  check("recent buyer → only the first page is read", (buyerPages["111"] || 0) <= 3, buyerPages["111"]);
+  const ancient = await verifyBuyer(admin, "555", "SPECIFIC", [P1]);
+  check("purchase past the 250 newest orders → not_buyer, stops after 5 pages", ancient.status === "not_buyer" && buyerPages["555"] === 5, { status: ancient.status, pages: buyerPages["555"] });
 }
 
 // ── 2. customer pages through the proxy route ───────────────────
