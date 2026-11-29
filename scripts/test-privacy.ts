@@ -149,6 +149,12 @@ try {
   check("…store told to take it down within 30 days", /bob@example\.com/.test(rmMail) && /within 30 days/.test(rmMail), rmMail.slice(0, 200));
   check("another customer can't remove it", (await proxyPost(`account/submission/${c3.s.id}/delete`, "", { customerId: "5002" })).status === 404);
 
+  // ── shop redact for a store that reinstalled → nothing deleted ──
+  await prisma.session.create({ data: { id: `offline_${SHOP}`, shop: SHOP, state: "x", accessToken: "t" } });
+  await prisma.shop.update({ where: { id: shop.id }, data: { brandName: "Reopened" } }); // the app was opened again
+  check("shop redact after a reinstall is skipped", (await send("shop/redact", { shop_domain: SHOP })) === 200 && !!(await prisma.shop.findUnique({ where: { shopDomain: SHOP } })) && !!(await headObject(c3.key)));
+  await prisma.session.deleteMany({ where: { shop: SHOP } }); // uninstalled again
+
   // ── shop redact → everything gone ──
   check("shop redact accepted", (await send("shop/redact", { shop_domain: SHOP, shop_id: 1 })) === 200);
   check("shop deleted (walls, customers, posts cascade)", !(await prisma.shop.findUnique({ where: { shopDomain: SHOP } })) && (await prisma.campaign.count({ where: { id: wall.id } })) === 0 && (await prisma.customer.count({ where: { id: c3.c.id } })) === 0);

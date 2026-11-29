@@ -83,12 +83,21 @@ export async function redactCustomer(shopDomain: string, ref: CustomerRef): Prom
   return { customers: ids.length, submissions: subs.length };
 }
 
-export async function redactShop(shopDomain: string): Promise<{ deletedFiles: number }> {
+export async function redactShop(shopDomain: string): Promise<{ deletedFiles: number; skipped?: "reinstalled" }> {
   let deletedFiles = 0;
   const shop = await prisma.shop.findUnique({
     where: { shopDomain },
-    select: { id: true, campaigns: { select: { id: true } } },
+    select: { id: true, updatedAt: true, campaigns: { select: { id: true } } },
   });
+  // shop/redact comes 48h after an uninstall. If the store reinstalled since then (it
+  // has a session again and opened the app within that window), keep its data.
+  if (shop && shop.updatedAt.getTime() > Date.now() - 47 * 60 * 60 * 1000) {
+    const sessions = await prisma.session.count({ where: { shop: shopDomain } });
+    if (sessions > 0) {
+      console.log(`[privacy] shop/redact for ${shopDomain} skipped — the store reinstalled the app`);
+      return { deletedFiles: 0, skipped: "reinstalled" };
+    }
+  }
   // Every upload for the store sits under "<shopDomain>/" (and "public/<shopDomain>/" once approved)
   for (const prefix of [`${shopDomain}/`, publicKeyFor(`${shopDomain}/`)]) {
     deletedFiles += await deletePrefix(prefix).catch((e) => {

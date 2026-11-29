@@ -13,5 +13,12 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     await db.session.deleteMany({ where: { shop } });
   }
 
+  // Shopify cancels the app's subscription on uninstall. Drop to Free now, so a
+  // reinstall starts on Free and the merchant can subscribe again (the plan is
+  // also re-checked with Shopify whenever the app opens).
+  await db.shop
+    .update({ where: { shopDomain: shop }, data: { planTier: "FREE", shopifySubscriptionId: null } })
+    .catch(() => {}); // no Shop row yet — nothing to reset
+
   return new Response();
 };
