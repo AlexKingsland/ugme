@@ -33,7 +33,8 @@
   endif
   assign wall_font = block.settings.font
   assign wall_font_bold = wall_font | font_modify: 'weight', 'bold'
-  assign wall_font_stack = "'" | append: wall_font.family | append: "', " | append: wall_font.fallback_families
+  # Unquoted, like Dawn: quoting would turn the system-ui keyword into a font name
+  assign wall_font_stack = wall_font.family | append: ', ' | append: wall_font.fallback_families
   assign is_live = false
   if wall_id != blank and wall_status == 'ACTIVE'
     assign is_live = true
@@ -201,7 +202,7 @@
       "type": "font_picker",
       "id": "font",
       "label": "Font",
-      "default": "sans-serif_n4",
+      "default": "system_ui_n4",
       "info": "Used for all text on the wall and in the post viewer."
     },
     {

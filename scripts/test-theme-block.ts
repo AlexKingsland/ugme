@@ -1,0 +1,93 @@
+/**
+ * Theme block checks (scripts/templates/ugme-canvas.block.liquid).
+ *
+ *   npm run test:theme-block
+ *
+ * Shopify only validates a block's schema when the extension is uploaded (npm run dev /
+ * deploy), and `shopify theme check` doesn't catch everything — e.g. an unknown font
+ * handle as a font_picker default. These checks catch those mistakes before the upload.
+ */
+import { readFileSync } from "node:fs";
+
+const SRC = "scripts/templates/ugme-canvas.block.liquid";
+const liquid = readFileSync(SRC, "utf8");
+
+let failures = 0;
+const check = (name: string, ok: boolean, detail?: unknown) => {
+  if (ok) console.log(`✓ ${name}`);
+  else {
+    failures++;
+    console.log(`✗ ${name}${detail === undefined ? "" : ` — ${JSON.stringify(detail)}`}`);
+  }
+};
+
+const m = liquid.match(/{%-?\s*schema\s*-?%}([\s\S]*?){%-?\s*endschema\s*-?%}/);
+check("block has a schema", !!m);
+let schema: any = {};
+try {
+  schema = JSON.parse(m![1]);
+  check("schema is valid JSON", true);
+} catch (e) {
+  check("schema is valid JSON", false, String(e));
+}
+const settings: any[] = schema.settings ?? [];
+const inputs = settings.filter((s) => s.type !== "header" && s.type !== "paragraph");
+
+// Setting types an app block may use (https://shopify.dev/docs/storefronts/themes/architecture/settings/input-settings)
+const TYPES = new Set([
+  "header", "paragraph", "checkbox", "number", "radio", "range", "select", "text", "textarea",
+  "article", "blog", "collection", "collection_list", "color", "color_background", "color_scheme",
+  "color_scheme_group", "font_picker", "html", "image_picker", "inline_richtext", "link_list",
+  "liquid", "metaobject", "metaobject_list", "page", "product", "product_list", "richtext",
+  "text_alignment", "url", "video", "video_url",
+]);
+const badTypes = settings.filter((s) => !TYPES.has(s.type)).map((s) => s.type);
+check("every setting type is one Shopify accepts", badTypes.length === 0, badTypes);
+
+const ids = inputs.map((s) => s.id);
+check("every input setting has an id", ids.every(Boolean));
+check("setting ids are unique", new Set(ids).size === ids.length, ids);
+check("every input setting has a label", inputs.every((s) => typeof s.label === "string" && s.label.trim()));
+
+// Ranges: Shopify rejects defaults outside min..max, off-step defaults, and more than 101 steps
+for (const s of inputs.filter((x) => x.type === "range")) {
+  const steps = (s.max - s.min) / s.step;
+  const okDefault = s.default >= s.min && s.default <= s.max && Number.isInteger(+((s.default - s.min) / s.step).toFixed(6));
+  check(`range "${s.id}": default ${s.default} fits ${s.min}–${s.max} step ${s.step}, ≤ 101 steps`, okDefault && steps <= 101 && Number.isInteger(+steps.toFixed(6)), s);
+}
+
+// Font picker: default is required and must be a real font handle. System fonts are
+// system_ui / sans_serif (+ _n4/_i4/_n7/_i7), serif, mono — note underscores, not hyphens
+// ("sans-serif_n4" is rejected on upload). Library fonts look like "assistant_n4".
+const SYSTEM = new Set(["serif", "mono", ...["system_ui", "sans_serif"].flatMap((f) => ["n4", "i4", "n7", "i7"].map((v) => `${f}_${v}`))]);
+for (const s of inputs.filter((x) => x.type === "font_picker")) {
+  const d = String(s.default ?? "");
+  const ok = SYSTEM.has(d) || (/^[a-z0-9]+(_[a-z0-9]+)*_[ni][1-9]$/.test(d) && !/^(system|sans|serif|mono)/.test(d));
+  check(`font_picker "${s.id}": default "${d}" is a valid font handle`, ok);
+}
+check("font picker defaults to the system UI font (no web font download)", inputs.find((s) => s.id === "font")?.default === "system_ui_n4");
+
+// Every block.settings.X the markup uses exists in the schema
+const markup = liquid.slice(0, m?.index ?? liquid.length);
+const used = [...new Set([...markup.matchAll(/block\.settings\.([a-z0-9_]+)/g)].map((x) => x[1]))];
+const missing = used.filter((u) => !ids.includes(u));
+check("every block.settings.* used in the markup is defined", missing.length === 0, missing);
+const unused = ids.filter((id) => !used.includes(id));
+check("every setting is used by the markup", unused.length === 0, unused);
+
+// Settings we removed on purpose stay removed; fixed values stay fixed
+const REMOVED = ["min_posts", "below_min", "banner_text", "show_share", "share_label", "heading", "density", "show_hint", "corner_radius"];
+check("removed settings are gone", REMOVED.every((r) => !ids.includes(r)), REMOVED.filter((r) => ids.includes(r)));
+check('minimum posts fixed at 5 (data-min-posts="5")', /data-min-posts="5"/.test(markup));
+check('density fixed at 7 (data-density="7")', /data-density="7"/.test(markup));
+check("no data attributes for removed settings", !/data-(share|share-label|show-hint|below-min|banner-text)=/.test(markup));
+check("font reaches the bundle (data-font) and CSS (--ugme-font)", /data-font=/.test(markup) && /--ugme-font:/.test(markup));
+check("font files are loaded with font_face", /font_face/.test(markup));
+
+// Liquid tags balance (a missing endif fails the upload)
+const count = (re: RegExp) => (markup.match(re) || []).length;
+check("if / endif balance", count(/{%-?\s*if\b/g) === count(/{%-?\s*endif\b/g));
+check("comment / endcomment balance", count(/{%-?\s*comment\b/g) === count(/{%-?\s*endcomment\b/g));
+
+console.log(failures ? `\n✗ ${failures} theme block check(s) failed` : "\nAll theme block checks passed");
+process.exitCode = failures ? 1 : 0;
