@@ -31,10 +31,6 @@
   if block.settings.this_product_only and product
     assign product_filter = product.id
   endif
-  assign wall_font = block.settings.font
-  assign wall_font_bold = wall_font | font_modify: 'weight', 'bold'
-  # Unquoted, like Dawn: quoting would turn the system-ui keyword into a font name
-  assign wall_font_stack = wall_font.family | append: ', ' | append: wall_font.fallback_families
   assign is_live = false
   if wall_id != blank and wall_status == 'ACTIVE'
     assign is_live = true
@@ -61,7 +57,7 @@
   data-center-subtext="{{ block.settings.center_subtext | escape }}"
   data-center-color="{{ block.settings.center_color }}"
   data-center-backdrop="{{ block.settings.center_backdrop }}"
-  data-font="{{ wall_font_stack | escape }}"
+  data-font-source="{{ block.settings.font_source | default: 'default' }}"
   data-bundle="{{ 'ugme-canvas.js' | asset_url }}"
   role="region"
 >
@@ -70,10 +66,7 @@
 </div>
 
 <style>
-  {{ wall_font | font_face: font_display: 'swap' }}
-  {%- if wall_font_bold %}{{ wall_font_bold | font_face: font_display: 'swap' }}{% endif %}
   #ugme-canvas-{{ block.id }} {
-    --ugme-font: {{ wall_font_stack }};
     display: block !important;
     position: relative;
     --ugme-canvas-height: {{ height }};
@@ -199,11 +192,21 @@
       "content": "Style"
     },
     {
-      "type": "font_picker",
-      "id": "font",
+      "type": "select",
+      "id": "font_source",
       "label": "Font",
-      "default": "system_ui_n4",
-      "info": "Used for all text on the wall and in the post viewer."
+      "options": [
+        {
+          "value": "default",
+          "label": "Default"
+        },
+        {
+          "value": "theme",
+          "label": "Match my theme"
+        }
+      ],
+      "default": "default",
+      "info": "Used for all text on the wall and in the post viewer. \"Match my theme\" uses your store's body font."
     },
     {
       "type": "color",

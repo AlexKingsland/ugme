@@ -56,16 +56,22 @@ for (const s of inputs.filter((x) => x.type === "range")) {
   check(`range "${s.id}": default ${s.default} fits ${s.min}–${s.max} step ${s.step}, ≤ 101 steps`, okDefault && steps <= 101 && Number.isInteger(+steps.toFixed(6)), s);
 }
 
-// Font picker: default is required and must be a real font handle. System fonts are
-// system_ui / sans_serif (+ _n4/_i4/_n7/_i7), serif, mono — note underscores, not hyphens
-// ("sans-serif_n4" is rejected on upload). Library fonts look like "assistant_n4".
+// Selects: options need value + label, the default must be one of them
+for (const s of inputs.filter((x) => x.type === "select" || x.type === "radio")) {
+  const values = (s.options ?? []).map((o: any) => o.value);
+  const ok = values.length >= 2 && (s.options ?? []).every((o: any) => typeof o.value === "string" && o.value && typeof o.label === "string" && o.label) && values.includes(s.default);
+  check(`${s.type} "${s.id}": options are valid and the default is one of them`, ok, s);
+}
+// Font pickers (none today): Shopify rejects anything but a real font handle as the default —
+// system fonts are system_ui / sans_serif (+ _n4/_i4/_n7/_i7), serif, mono ("sans-serif_n4" fails)
 const SYSTEM = new Set(["serif", "mono", ...["system_ui", "sans_serif"].flatMap((f) => ["n4", "i4", "n7", "i7"].map((v) => `${f}_${v}`))]);
 for (const s of inputs.filter((x) => x.type === "font_picker")) {
   const d = String(s.default ?? "");
   const ok = SYSTEM.has(d) || (/^[a-z0-9]+(_[a-z0-9]+)*_[ni][1-9]$/.test(d) && !/^(system|sans|serif|mono)/.test(d));
   check(`font_picker "${s.id}": default "${d}" is a valid font handle`, ok);
 }
-check("font picker defaults to the system UI font (no web font download)", inputs.find((s) => s.id === "font")?.default === "system_ui_n4");
+const font = inputs.find((s) => s.id === "font_source");
+check('font: a "Default" / "Match my theme" dropdown, Default selected', font?.type === "select" && font.default === "default" && JSON.stringify(font.options.map((o: any) => [o.value, o.label])) === JSON.stringify([["default", "Default"], ["theme", "Match my theme"]]), font);
 
 // Every block.settings.X the markup uses exists in the schema
 const markup = liquid.slice(0, m?.index ?? liquid.length);
@@ -76,13 +82,13 @@ const unused = ids.filter((id) => !used.includes(id));
 check("every setting is used by the markup", unused.length === 0, unused);
 
 // Settings we removed on purpose stay removed; fixed values stay fixed
-const REMOVED = ["min_posts", "below_min", "banner_text", "show_share", "share_label", "heading", "density", "show_hint", "corner_radius"];
+const REMOVED = ["min_posts", "below_min", "banner_text", "show_share", "share_label", "heading", "density", "show_hint", "corner_radius", "font"];
 check("removed settings are gone", REMOVED.every((r) => !ids.includes(r)), REMOVED.filter((r) => ids.includes(r)));
 check('minimum posts fixed at 5 (data-min-posts="5")', /data-min-posts="5"/.test(markup));
 check('density fixed at 7 (data-density="7")', /data-density="7"/.test(markup));
 check("no data attributes for removed settings", !/data-(share|share-label|show-hint|below-min|banner-text)=/.test(markup));
-check("font reaches the bundle (data-font) and CSS (--ugme-font)", /data-font=/.test(markup) && /--ugme-font:/.test(markup));
-check("font files are loaded with font_face", /font_face/.test(markup));
+check("font choice reaches the bundle (data-font-source)", /data-font-source="\{\{ block\.settings\.font_source/.test(markup));
+check("no font files to download (no font_face)", !/font_face/.test(markup));
 
 // Liquid tags balance (a missing endif fails the upload)
 const count = (re: RegExp) => (markup.match(re) || []).length;

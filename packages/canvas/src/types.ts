@@ -39,7 +39,9 @@ export type CanvasOptions = {
   /** "Get featured" button (opens the customer share page) */
   share?: boolean;
   shareLabel?: string;
-  /** CSS font-family stack from the theme block's font picker */
+  /** Theme block "Font": the device's system font, or the theme's own font */
+  fontSource?: "default" | "theme";
+  /** CSS font-family stack; overrides fontSource (set from it when mounting) */
   font?: string;
   shareUrl?: string;
   /** Product cards in the viewer */
