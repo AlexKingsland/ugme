@@ -31,6 +31,9 @@
   if block.settings.this_product_only and product
     assign product_filter = product.id
   endif
+  assign wall_font = block.settings.font
+  assign wall_font_bold = wall_font | font_modify: 'weight', 'bold'
+  assign wall_font_stack = "'" | append: wall_font.family | append: "', " | append: wall_font.fallback_families
   assign is_live = false
   if wall_id != blank and wall_status == 'ACTIVE'
     assign is_live = true
@@ -46,24 +49,19 @@
   data-wall="{{ wall_id }}"
   data-wall-json="{{ wall.data_url.value }}"
   data-product="{{ product_filter }}"
-  data-share="{{ block.settings.show_share }}"
-  data-share-label="{{ block.settings.share_label | escape }}"
   data-share-url="{{ proxy_base }}/campaign/{{ wall_id }}/submit"
   data-show-products="{{ block.settings.show_products }}"
   data-background="{{ block.settings.background }}"
-  data-density="{{ block.settings.density | default: 5 }}"
-  data-show-hint="{{ block.settings.show_hint }}"
+  data-density="7"
   data-design-mode="{{ request.design_mode }}"
-  data-min-posts="{{ block.settings.min_posts }}"
-  data-below-min="{{ block.settings.below_min }}"
-  data-banner-text="{{ block.settings.banner_text | escape }}"
+  data-min-posts="5"
   data-product-title="{% if product %}{{ product.title | escape }}{% endif %}"
   data-center-heading="{{ block.settings.center_heading | escape }}"
   data-center-subtext="{{ block.settings.center_subtext | escape }}"
   data-center-color="{{ block.settings.center_color }}"
   data-center-backdrop="{{ block.settings.center_backdrop }}"
+  data-font="{{ wall_font_stack | escape }}"
   data-bundle="{{ 'ugme-canvas.js' | asset_url }}"
-  aria-label="{{ block.settings.heading | default: 'Customer content' | escape }}"
   role="region"
 >
   {%- comment -%} Not empty on purpose: themes like Dawn hide `div:empty`, which would stop the canvas from ever loading. {%- endcomment -%}
@@ -71,7 +69,10 @@
 </div>
 
 <style>
+  {{ wall_font | font_face: font_display: 'swap' }}
+  {%- if wall_font_bold %}{{ wall_font_bold | font_face: font_display: 'swap' }}{% endif %}
   #ugme-canvas-{{ block.id }} {
+    --ugme-font: {{ wall_font_stack }};
     display: block !important;
     position: relative;
     --ugme-canvas-height: {{ height }};
@@ -114,7 +115,7 @@
       "id": "wall_campaign",
       "label": "Wall campaign",
       "metaobject_type": "app--__APP_ID__--ugme_campaign",
-      "info": "Create and activate wall campaigns in the Social Wall app. The block stays hidden until its wall campaign is active."
+      "info": "The wall appears on your store once it has 5 approved posts. Starting out? Add 5 of your own photos in the app (Wall campaigns → your wall → Add your own posts)."
     },
     {
       "type": "checkbox",
@@ -122,36 +123,6 @@
       "label": "On product pages, only show posts of that product",
       "default": false,
       "info": "If a product has too few posts, the whole wall is shown instead."
-    },
-    {
-      "type": "header",
-      "content": "While the wall is new"
-    },
-    {
-      "type": "range",
-      "id": "min_posts",
-      "label": "Show the wall once it has this many posts",
-      "min": 0,
-      "max": 10,
-      "step": 1,
-      "default": 5,
-      "info": "Until then shoppers see the option below. 0 shows the wall straight away."
-    },
-    {
-      "type": "select",
-      "id": "below_min",
-      "label": "Before that, show",
-      "options": [
-        { "value": "banner", "label": "A banner inviting buyers to share" },
-        { "value": "hide", "label": "Nothing (hide the block)" }
-      ],
-      "default": "banner"
-    },
-    {
-      "type": "text",
-      "id": "banner_text",
-      "label": "Banner text",
-      "info": "Leave blank to use the wall's reward, e.g. “Share a photo and get 10% off your next order.”"
     },
     {
       "type": "header",
@@ -182,31 +153,13 @@
     },
     {
       "type": "header",
-      "content": "Share button"
-    },
-    {
-      "type": "checkbox",
-      "id": "show_share",
-      "label": "Show “Get featured” button",
-      "default": true
-    },
-    {
-      "type": "text",
-      "id": "share_label",
-      "label": "Button label",
-      "default": "Get featured"
+      "content": "Posts"
     },
     {
       "type": "checkbox",
       "id": "show_products",
       "label": "Show product cards on posts",
       "default": true
-    },
-    {
-      "type": "text",
-      "id": "heading",
-      "label": "Accessible label",
-      "default": "Customer content"
     },
     {
       "type": "header",
@@ -241,30 +194,21 @@
       "default": true
     },
     {
-      "type": "range",
-      "id": "density",
-      "label": "Density",
-      "min": 2,
-      "max": 7,
-      "step": 1,
-      "default": 5,
-      "info": "How closely packed the posts are. Phones show at most 5 so the wall stays smooth."
-    },
-    {
       "type": "header",
       "content": "Style"
+    },
+    {
+      "type": "font_picker",
+      "id": "font",
+      "label": "Font",
+      "default": "sans-serif_n4",
+      "info": "Used for all text on the wall and in the post viewer."
     },
     {
       "type": "color",
       "id": "background",
       "label": "Background",
       "default": "#ffffff"
-    },
-    {
-      "type": "checkbox",
-      "id": "show_hint",
-      "label": "Show “drag to explore” hint",
-      "default": true
     }
   ]
 }

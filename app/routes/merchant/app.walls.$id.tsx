@@ -26,7 +26,7 @@ import type * as React from "react";
 import { useAppBridge } from "@shopify/app-bridge-react";
 import { authenticate } from "../../shopify.server";
 import prisma from "../../db.server";
-import { parseProducts, wallRewardOffer, type WallProduct } from "../../utils/wall-campaigns";
+import { parseProducts, wallRewardOffer, WALL_MIN_POSTS, type WallProduct } from "../../utils/wall-campaigns";
 import { syncWallCampaignsNow } from "../../utils/canvas.server";
 import { addToThemeUrl } from "../../utils/wall-theme.server";
 import { PROXY_BASE } from "../../utils/proxy-path";
@@ -75,7 +75,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const terms = { version: TERMS_VERSION, summary: termsSummary(brandName), full: fullTerms({ brandName, merchantSupportEmail: shop?.supportEmail ?? null }), hasSupportEmail: !!shop?.supportEmail };
   const themeUrl = addToThemeUrl(session.shop, process.env.SHOPIFY_API_KEY || "");
   if (params.id === "new") {
-    return json({ id: null as string | null, status: "DRAFT", form: DEFAULTS, themeUrl, shareUrl: null as string | null, posts: 0, activeSubmissions: 0, legacy: false, brandName, terms });
+    return json({ id: null as string | null, status: "DRAFT", form: DEFAULTS, themeUrl, shareUrl: null as string | null, posts: 0, onWall: 0, activeSubmissions: 0, legacy: false, brandName, terms });
   }
   const c = shop ? await prisma.campaign.findFirst({ where: { id: params.id, shopId: shop.id }, include: { _count: { select: { submissions: true } } } }) : null;
   if (!c) throw redirect("/app/walls");
@@ -98,7 +98,10 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     maxSubmissions: c.maxSubmissions != null ? String(c.maxSubmissions) : DEFAULTS.maxSubmissions,
     rightsAccepted: !!c.rightsAcknowledgedAt,
   };
-  const activeSubmissions = await prisma.submission.count({ where: { campaignId: c.id, status: { not: "REJECTED" } } });
+  const [activeSubmissions, onWall] = await Promise.all([
+    prisma.submission.count({ where: { campaignId: c.id, status: { not: "REJECTED" } } }),
+    prisma.submission.count({ where: { campaignId: c.id, status: "APPROVED", rightsAccepted: true } }),
+  ]);
   return json({
     id: c.id as string | null,
     status: c.status,
@@ -106,6 +109,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     themeUrl,
     shareUrl: `https://${session.shop}${PROXY_BASE}/campaign/${c.id}/submit` as string | null,
     posts: c._count.submissions,
+    onWall,
     activeSubmissions,
     legacy: c.rewardType === "SUBSCRIPTION_DISCOUNT",
     brandName,
@@ -253,7 +257,7 @@ function ReviewRow({ label, onEdit, children }: { label: string; onEdit: () => v
 }
 
 export default function WallCampaignEditor() {
-  const { id, status, form: initial, themeUrl, shareUrl, posts, activeSubmissions, legacy, brandName, terms } = useLoaderData<typeof loader>();
+  const { id, status, form: initial, themeUrl, shareUrl, posts, onWall, activeSubmissions, legacy, brandName, terms } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>() as { errors?: string[]; ok?: boolean; message?: string } | undefined;
   const nav = useNavigation();
   const submit = useSubmit();
@@ -771,7 +775,15 @@ export default function WallCampaignEditor() {
                   </InlineStack>
                   <Text as="p" variant="bodySm" tone="subdued">In the theme editor, choose “{f.title || "this wall campaign"}” in the block's Wall campaign setting.</Text>
                   <Divider />
-                  <Text as="p" variant="bodySm">New wall looking empty? Add a few of your own posts to get it started.</Text>
+                  {onWall < WALL_MIN_POSTS ? (
+                    <Banner tone="info">
+                      <Text as="p" variant="bodySm">
+                        Your wall shows on your store once it has <b>{WALL_MIN_POSTS} approved posts</b> — it has {onWall}. Until then shoppers see an invitation to share instead. Starting out? Add {WALL_MIN_POSTS - onWall} of your own to get it live.
+                      </Text>
+                    </Banner>
+                  ) : (
+                    <Text as="p" variant="bodySm">{onWall} approved posts on the wall. You can add more of your own anytime.</Text>
+                  )}
                   <InlineStack>
                     <Button url={`/app/walls/${id}/posts`}>Add your own posts</Button>
                   </InlineStack>

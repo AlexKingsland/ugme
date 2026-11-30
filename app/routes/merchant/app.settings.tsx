@@ -26,20 +26,8 @@ import { authenticate } from "../../shopify.server";
 import prisma from "../../db.server";
 import { getPlan, type PlanTierKey } from "../../utils/plans";
 
-/** The store's customer-facing email from Shopify, to suggest as the support email. */
-async function shopifyContactEmail(graphql: (q: string) => Promise<Response>): Promise<string> {
-  try {
-    const res = await graphql(`#graphql
-      query SupportEmail { shop { contactEmail } }`);
-    const body: any = await res.json();
-    return String(body?.data?.shop?.contactEmail || "");
-  } catch {
-    return "";
-  }
-}
-
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  const { session, admin } = await authenticate.admin(request);
+  const { session } = await authenticate.admin(request);
 
   const shop = await prisma.shop.findUnique({
     where: { shopDomain: session.shop },
@@ -49,9 +37,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     return json({
       shop: {
         shopDomain: session.shop,
-        brandName: "",
-        logoUrl: "",
-        supportEmail: "",
         subscriptionProvider: "SHOPIFY_NATIVE",
         providerConnected: false,
         providerApiKey: "",
@@ -66,10 +51,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   return json({
     shop: {
       shopDomain: shop.shopDomain,
-      brandName: shop.brandName || "",
-      logoUrl: shop.logoUrl || "",
-      // Suggest the store's Shopify contact email until the merchant saves one
-      supportEmail: shop.supportEmail || (await shopifyContactEmail(admin.graphql)),
       subscriptionProvider: shop.subscriptionProvider,
       providerConnected: shop.providerConnected,
       // Mask the API key — only show last 4 chars if it exists
@@ -88,34 +69,6 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const { session } = await authenticate.admin(request);
   const formData = await request.formData();
   const intent = formData.get("intent") as string;
-
-  if (intent === "save-brand") {
-    const brandName = formData.get("brandName") as string;
-    const logoUrl = formData.get("logoUrl") as string;
-    const rawEmail = String(formData.get("supportEmail") || "").trim();
-    if (rawEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
-      return json({ success: false, intent: "save-brand", error: "Enter a valid support email, like help@yourstore.com." });
-    }
-    const supportEmail = rawEmail || null;
-
-    await prisma.shop.upsert({
-      where: { shopDomain: session.shop },
-      update: {
-        brandName: brandName || null,
-        logoUrl: logoUrl || null,
-        supportEmail,
-      },
-      create: {
-        shopDomain: session.shop,
-        accessToken: session.accessToken || "",
-        brandName: brandName || null,
-        logoUrl: logoUrl || null,
-        supportEmail,
-      },
-    });
-
-    return json({ success: true, intent: "save-brand" });
-  }
 
   if (intent === "save-rewards") {
     const defaultRewardCycles = parseInt(
@@ -251,11 +204,6 @@ export default function SettingsPage() {
   const isSaving = navigation.state === "submitting";
   const isTesting = testFetcher.state === "submitting";
 
-  // Brand fields
-  const [brandName, setBrandName] = useState(shop.brandName);
-  const [logoUrl, setLogoUrl] = useState(shop.logoUrl);
-  const [supportEmail, setSupportEmail] = useState(shop.supportEmail);
-
   // Provider fields
   const [subscriptionProvider, setSubscriptionProvider] = useState(
     shop.subscriptionProvider,
@@ -268,15 +216,6 @@ export default function SettingsPage() {
   const [defaultRewardCycles, setDefaultRewardMonths] = useState(
     String(shop.defaultRewardCycles),
   );
-
-  const handleSaveBrand = useCallback(() => {
-    const formData = new FormData();
-    formData.set("intent", "save-brand");
-    formData.set("brandName", brandName);
-    formData.set("logoUrl", logoUrl);
-    formData.set("supportEmail", supportEmail);
-    submit(formData, { method: "post" });
-  }, [brandName, logoUrl, supportEmail, submit]);
 
   const handleSaveRewards = useCallback(() => {
     const formData = new FormData();
@@ -356,48 +295,6 @@ export default function SettingsPage() {
           </Card>
         </Layout.AnnotatedSection>
 
-        {/* Brand settings */}
-        <Layout.AnnotatedSection
-          id="brand"
-          title="Brand"
-          description="How your brand appears to customers on share pages and in emails."
-        >
-          <Card>
-            <FormLayout>
-              <TextField
-                label="Brand name"
-                value={brandName}
-                onChange={setBrandName}
-                placeholder="My Awesome Brand"
-                helpText="Shown to customers on the share page and in emails"
-                autoComplete="off"
-              />
-              <TextField
-                label="Logo URL"
-                value={logoUrl}
-                onChange={setLogoUrl}
-                placeholder="https://example.com/logo.png"
-                helpText="Your logo for the share page and emails"
-                autoComplete="off"
-              />
-              <TextField
-                label="Support email for customers"
-                type="email"
-                value={supportEmail}
-                onChange={setSupportEmail}
-                placeholder="help@yourstore.com"
-                helpText="Shown in the Submission Terms, so customers can ask you to remove their content or use their privacy rights."
-                error={actionData?.intent === "save-brand" && actionData.error ? actionData.error : undefined}
-                autoComplete="email"
-              />
-              <InlineStack align="end">
-                <Button onClick={handleSaveBrand} loading={isSaving}>
-                  Save brand
-                </Button>
-              </InlineStack>
-            </FormLayout>
-          </Card>
-        </Layout.AnnotatedSection>
 
       </Layout>
 

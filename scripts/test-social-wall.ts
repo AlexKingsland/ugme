@@ -732,6 +732,25 @@ section("CDN publishing (public/ copies in the real dev bucket)");
   else process.env.MEDIA_PUBLIC_BASE_URL = before;
 }
 
+// ── Brand name + support email follow the store's Shopify details ──
+{
+  const { syncShopIdentity } = await import("../app/utils/shop-identity.server");
+  const saved = await prisma.shop.findUnique({ where: { shopDomain: SHOP }, select: { brandName: true, supportEmail: true, logoUrl: true } });
+  await prisma.shop.update({ where: { shopDomain: SHOP }, data: { brandName: null, supportEmail: null, logoUrl: "https://x.test/logo.png" } });
+  const gql = (body: unknown) => async () => new Response(JSON.stringify(body));
+  await syncShopIdentity(gql({ data: { shop: { name: "Acme Goods", contactEmail: "help@acme.test" } } }), SHOP);
+  let row = await prisma.shop.findUnique({ where: { shopDomain: SHOP } });
+  check("shop identity: name + contact email copied from Shopify", row?.brandName === "Acme Goods" && row?.supportEmail === "help@acme.test", row);
+  check("shop identity: saved logo left alone", row?.logoUrl === "https://x.test/logo.png", row?.logoUrl);
+  await syncShopIdentity(gql({ data: { shop: { name: "Acme Goods", contactEmail: "" } } }), SHOP);
+  row = await prisma.shop.findUnique({ where: { shopDomain: SHOP } });
+  check("shop identity: a blank Shopify email doesn't wipe the saved one", row?.supportEmail === "help@acme.test", row?.supportEmail);
+  await syncShopIdentity(gql({ errors: [{ message: "Throttled" }] }), SHOP);
+  row = await prisma.shop.findUnique({ where: { shopDomain: SHOP } });
+  check("shop identity: an API error changes nothing", row?.brandName === "Acme Goods", row?.brandName);
+  await prisma.shop.update({ where: { shopDomain: SHOP }, data: saved! });
+}
+
 // Every Admin API call (the app's own and the tests') must use the supported version we pin
 check("Admin API: every call uses 2026-07", apiVersionsSeen.size > 0 && [...apiVersionsSeen].every((v) => v === "2026-07"), [...apiVersionsSeen]);
 

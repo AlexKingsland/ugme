@@ -135,12 +135,15 @@ export function MediaOverlay({
   onClose,
   showProducts = true,
   reportUrl,
+  font,
 }: {
   selected: SelectedMedia;
   onClose: () => void;
   showProducts?: boolean;
   /** Where "Report" posts to; omitted for sample posts and previews */
   reportUrl?: string | null;
+  /** The wall's font (the overlay renders outside the wall, so it can't inherit it) */
+  font?: string;
 }) {
   const [reporting, setReporting] = React.useState(false);
   const mediaRef = React.useRef<HTMLDivElement>(null);
@@ -182,6 +185,7 @@ export function MediaOverlay({
       aria-modal="true"
       aria-label={item.caption || (item.type === "video" ? "Customer video" : "Customer photo")}
       onClick={(e) => e.target === e.currentTarget && onClose()}
+      style={font ? ({ "--ugme-font": font } as React.CSSProperties) : undefined}
     >
       <button type="button" className="ugme-overlay__close" onClick={onClose} aria-label="Close">
         <CloseIcon />

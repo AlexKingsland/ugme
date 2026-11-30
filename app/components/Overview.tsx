@@ -111,7 +111,7 @@ export function Overview({ themeUrl, planName, planLine, steps, firstWallId }: {
                 n={3}
                 done={steps.posts}
                 title="Get your first posts"
-                body="Share the wall's link with customers, or add a few of your own posts to start."
+                body="Your wall shows on your store once it has 5 approved posts. Share its link with customers, or add 5 of your own to get it live."
                 action={!steps.posts && firstWallId ? <Button url={`/app/walls/${firstWallId}/posts`}>Add your own</Button> : undefined}
               />
             </BlockStack>

@@ -39,6 +39,8 @@ export type CanvasOptions = {
   /** "Get featured" button (opens the customer share page) */
   share?: boolean;
   shareLabel?: string;
+  /** CSS font-family stack from the theme block's font picker */
+  font?: string;
   shareUrl?: string;
   /** Product cards in the viewer */
   showProducts?: boolean;

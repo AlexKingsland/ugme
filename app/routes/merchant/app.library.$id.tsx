@@ -354,8 +354,10 @@ export default function SubmissionDetail() {
               ? submission.hasReward
                 ? actionData.rewardStatus === "FAILED"
                   ? actionData.rewardError || `Approved and added to your wall, but the reward couldn't be sent yet — it will be retried.`
-                  : `Approved and added to your wall. ${rewardText} sent to the customer.`
-                : "Approved and added to your wall."
+                  : `Approved and added to your wall. We emailed the customer their ${rewardText}.`
+                : submission.fromBrand
+                  ? "Approved and added to your wall."
+                  : "Approved and added to your wall. We emailed the customer that their post is live."
               : "Submission denied."}
           </Banner>
         </Box>
@@ -434,8 +436,8 @@ export default function SubmissionDetail() {
                   <Text as="h2" variant="headingMd">Make a decision</Text>
                   <Text as="p" variant="bodySm" tone="subdued">
                     {submission.hasReward
-                      ? `Approving adds this to your wall and sends ${submission.displayName} ${rewardText}.`
-                      : "Approving adds this to your wall."}
+                      ? `Approving adds this to your wall and emails ${submission.displayName} that their post is live, with their ${rewardText}.`
+                      : `Approving adds this to your wall and emails ${submission.displayName} that their post is live.`}
                   </Text>
                   {approvals.reached && (
                     <Banner tone="warning" action={{ content: "Upgrade plan", url: "/app/settings/billing" }}>

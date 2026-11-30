@@ -2,7 +2,7 @@
 export const CSS = `
 .ugme-canvas{display:block!important;position:relative;width:100%;height:var(--ugme-canvas-height,70vh);min-height:320px;overflow:hidden;
   background:var(--ugme-canvas-bg,#fff);touch-action:none;outline:none;-webkit-user-select:none;user-select:none;
-  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  font-family:var(--ugme-font,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif)}
 .ugme-canvas--banner{height:auto!important;min-height:0!important;touch-action:auto;-webkit-user-select:auto;user-select:auto}
 .ugme-banner{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:20px 24px;color:var(--ugme-empty-fg,#111)}
 .ugme-banner__text{flex:1 1 260px;min-width:0;font-size:15px;line-height:1.45}
@@ -43,7 +43,7 @@ export const CSS = `
   .ugme-canvas .ugme-canvas__share--top,.ugme-canvas .ugme-canvas__top .ugme-canvas__exit{padding:0 13px 0 11px;font-size:13px}}
 .ugme-enter:focus-visible{outline:2px solid #111;outline-offset:-4px}
 .ugme-canvas__exit{position:absolute;top:12px;right:12px;z-index:3;display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 16px 0 13px;
-  border-radius:999px;border:0;background:#111;color:#fff;font:600 14px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  border-radius:999px;border:0;background:#111;color:#fff;font:600 14px/1 var(--ugme-font,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif);
   box-shadow:0 6px 18px rgba(0,0,0,.28);cursor:pointer;transition:transform .2s ease,box-shadow .2s ease;
   animation:ugme-exit-in .35s .25s backwards ease-out,ugme-exit-ping 1.4s .6s 2 ease-out}
 .ugme-canvas__exit svg{width:15px;height:15px;transition:transform .25s ease}
@@ -54,7 +54,7 @@ export const CSS = `
 @keyframes ugme-exit-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
 @keyframes ugme-exit-ping{0%{box-shadow:0 6px 18px rgba(0,0,0,.28),0 0 0 0 rgba(17,17,17,.45)}100%{box-shadow:0 6px 18px rgba(0,0,0,.28),0 0 0 14px rgba(17,17,17,0)}}
 .ugme-canvas__fsnote{position:absolute;top:16px;left:50%;transform:translateX(-50%);z-index:3;pointer-events:none;max-width:calc(100% - 230px);
-  background:rgba(17,17,17,.85);color:#fff;font:500 13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;text-align:center;
+  background:rgba(17,17,17,.85);color:#fff;font:500 13px/1.35 var(--ugme-font,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif);text-align:center;
   padding:10px 16px;border-radius:999px;backdrop-filter:blur(6px);transition:opacity .5s ease,transform .5s ease;animation:ugme-note-in .4s .3s backwards ease-out}
 .ugme-canvas__fsnote b{font-weight:700}
 .ugme-canvas__fsnote--hidden{opacity:0;transform:translate(-50%,-6px)}
@@ -101,7 +101,7 @@ export const CSS = `
 .ugme-empty__cta:hover{transform:translateY(-1px);box-shadow:0 10px 24px rgba(0,0,0,.22)}
 .ugme-empty__cta svg{width:16px;height:16px}
 
-.ugme-overlay{position:fixed;inset:0;z-index:2147483600;display:grid;place-items:center;padding:24px;
+.ugme-overlay{position:fixed;inset:0;font-family:var(--ugme-font,inherit);z-index:2147483600;display:grid;place-items:center;padding:24px;
   background:rgba(10,10,10,.82);animation:ugme-fade .18s ease-out;touch-action:auto}
 .ugme-overlay__frame{position:relative;max-width:min(92vw,1100px);max-height:86dvh;display:flex;flex-direction:column;align-items:center;gap:10px;
   animation:ugme-pop .26s cubic-bezier(.2,.8,.2,1)}
@@ -116,10 +116,10 @@ export const CSS = `
 .ugme-overlay__verified svg{width:13px;height:13px}
 .ugme-overlay__verified--brand{background:rgba(255,255,255,.16);color:#fff;padding:6px 10px}
 .ugme-overlay__author{font-weight:600;color:#fff}
-.ugme-overlay__report{margin-left:4px;padding:6px 8px;border:0;background:none;color:rgba(255,255,255,.6);font:500 12px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.ugme-overlay__report{margin-left:4px;padding:6px 8px;border:0;background:none;color:rgba(255,255,255,.6);font:500 12px/1 var(--ugme-font,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .ugme-overlay__report:hover,.ugme-overlay__report:focus-visible{color:#fff}
 .ugme-report{width:min(calc(100vw - 48px),420px);background:#fff;color:#111;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px;
-  font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.35);text-align:left;max-height:40dvh;overflow:auto}
+  font:14px/1.4 var(--ugme-font,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif);box-shadow:0 12px 40px rgba(0,0,0,.35);text-align:left;max-height:40dvh;overflow:auto}
 .ugme-report__title{margin:0;font-weight:600;font-size:15px}
 .ugme-report__reasons{display:flex;flex-direction:column;gap:6px}
 .ugme-report__reason{display:flex;gap:8px;align-items:flex-start;cursor:pointer;font-size:14px}
@@ -128,7 +128,7 @@ export const CSS = `
 .ugme-report__error{margin:0;color:#b91c1c;font-size:13px}
 .ugme-report__actions{display:flex;justify-content:flex-end;align-items:center;gap:12px}
 .ugme-report__link{border:0;background:none;padding:6px 4px;color:#555;font:inherit;cursor:pointer}
-.ugme-report__send{border:0;border-radius:999px;background:#111;color:#fff;padding:9px 16px;font:600 14px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;cursor:pointer}
+.ugme-report__send{border:0;border-radius:999px;background:#111;color:#fff;padding:9px 16px;font:600 14px/1 var(--ugme-font,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif);cursor:pointer}
 .ugme-report__send:disabled{opacity:.6;cursor:default}
 .ugme-overlay__caption{margin:2px auto 0;max-width:min(calc(100vw - 48px),520px);color:rgba(255,255,255,.92);font-size:14px;line-height:1.45;text-align:center;white-space:pre-line;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .ugme-overlay__caption--more{cursor:pointer}

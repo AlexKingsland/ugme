@@ -87,6 +87,9 @@ export type WallRewardFields = {
   storeCreditExpiryDays?: number | null;
 };
 
+/** A wall stays hidden on the store until it has this many approved posts (fixed in the theme block). */
+export const WALL_MIN_POSTS = 5;
+
 /** Short badge text: "25% off your next order", "$15 store credit", "Get featured on the wall" */
 export function wallRewardOffer(c: WallRewardFields, currency = "USD"): string {
   if (c.rewardType === "DISCOUNT_CODE") {

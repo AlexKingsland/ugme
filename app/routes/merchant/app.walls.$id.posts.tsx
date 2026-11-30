@@ -10,7 +10,7 @@ import { Page, Layout, Card, Text, BlockStack, InlineStack, Button, Banner, Text
 import { useCallback, useEffect, useRef, useState } from "react";
 import { authenticate } from "../../shopify.server";
 import prisma from "../../db.server";
-import { parseProducts, contentWord } from "../../utils/wall-campaigns";
+import { parseProducts, contentWord, WALL_MIN_POSTS } from "../../utils/wall-campaigns";
 import { checkStorageLimit, checkSubmissionLimit, getPlan, type PlanTierKey } from "../../utils/plans.server";
 import { completeBrandUpload, createBrandUpload, deleteBrandPosts, updateBrandPosts, BRAND_MAX_BYTES } from "../../utils/brand-posts.server";
 import { mediaUrlsFor } from "../../utils/submission-media.server";
@@ -25,7 +25,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const c = await prisma.campaign.findFirst({ where: { id: params.id, shopId: shop.id }, select: { id: true, title: true, status: true, contentType: true, productScope: true, products: true } });
   if (!c) return redirect("/app/walls");
   const tier = (shop.planTier as PlanTierKey) || "FREE";
-  const [approvals, storage, posts] = await Promise.all([
+  const [approvals, storage, posts, onWall] = await Promise.all([
     checkSubmissionLimit(shop.id, tier),
     checkStorageLimit(shop.id, tier),
     prisma.submission.findMany({
@@ -34,6 +34,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
       take: 60,
       select: { id: true, contentType: true, contentUrl: true, thumbnailUrl: true, description: true, products: true, createdAt: true, status: true },
     }),
+    prisma.submission.count({ where: { campaignId: c.id, status: "APPROVED", rightsAccepted: true } }),
   ]);
   return json({
     wall: {
@@ -43,6 +44,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
       contentType: c.contentType,
       word: contentWord(c.contentType, true),
       products: c.productScope === "ALL" ? [] : parseProducts(c.products),
+      onWall,
     },
     approvals: { used: approvals.used, limit: Number.isFinite(approvals.limit) ? approvals.limit : null, ok: approvals.ok, period: approvals.period },
     storage: { usedLabel: formatBytes(storage.usedBytes), limitLabel: getPlan(tier).storageLabel },
@@ -334,6 +336,12 @@ export default function BrandPosts() {
                   Fill a new wall with your own {wall.word}. Once you save, they go live straight away with a <b>From the brand</b>{" "}
                   label, so shoppers can tell them apart from verified buyers' posts.
                 </Text>
+                {wall.onWall < WALL_MIN_POSTS && (
+                  <Banner tone="info">
+                    A wall shows on your store once it has <b>{WALL_MIN_POSTS} approved posts</b>. This one has {wall.onWall} — add{" "}
+                    {WALL_MIN_POSTS - wall.onWall} more to get it live.
+                  </Banner>
+                )}
                 {!approvals.ok && (
                   <Banner tone="warning" action={{ content: "Upgrade plan", url: "/app/settings/billing" }}>
                     You've used all the posts your plan includes. Upgrade, or delete posts you no longer need, to add more.

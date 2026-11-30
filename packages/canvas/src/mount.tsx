@@ -5,8 +5,10 @@
  *
  * Options default to the element's data attributes, which the theme block sets:
  *   data-endpoint="/apps/social-wall/canvas"  data-wall="<wall campaign id>"  data-product="123"
- *   data-share="true" data-share-label="Get featured" data-share-url="…"  data-show-products="true"
- *   data-background="#ffffff"  data-show-hint="true"  data-design-mode="true"  data-density="5"
+ *   data-share-url="…"  data-show-products="true"  data-font="'Assistant', sans-serif"
+ *   data-background="#ffffff"  data-design-mode="true"  data-density="7"  data-min-posts="5"
+ * (Older blocks may still carry data-share / data-share-label / data-show-hint / data-below-min;
+ *  they're still honored, but the block no longer offers them.)
  */
 import { createRoot } from "react-dom/client";
 import { UgmeCanvasApp } from "./app";
@@ -42,6 +44,7 @@ function optionsFromDataset(el: HTMLElement): CanvasOptions {
     centerSubtext: d.centerSubtext || undefined,
     centerColor: d.centerColor || undefined,
     centerBackdrop: d.centerBackdrop !== "false",
+    font: d.font || undefined,
   };
 }
 
@@ -53,6 +56,7 @@ export function mount(el: HTMLElement, options: CanvasOptions = {}): () => void 
   const opts = { ...optionsFromDataset(el), ...options };
   el.classList.add("ugme-canvas");
   if (!el.hasAttribute("tabindex")) el.tabIndex = 0;
+  if (opts.font) el.style.setProperty("--ugme-font", opts.font);
   if (opts.background) el.style.setProperty("--ugme-canvas-bg", opts.background);
   const root = createRoot(el);
   root.render(<UgmeCanvasApp options={opts} root={el} />);

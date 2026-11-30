@@ -525,7 +525,7 @@ export function UgmeCanvasApp({ options, root }: { options: CanvasOptions; root:
           {!entered && (
             // The whole wall is the button; scrolling over it still scrolls the page
             // Center text (if any) sits above the button, so the two read as one invitation
-            <button type="button" className="ugme-enter" onClick={enter} aria-label="Explore the social wall">
+            <button type="button" className="ugme-enter" onClick={enter} aria-label="Enter the social wall">
               {hasCenter && (
                 <span
                   className={`ugme-center ugme-center--static${options.centerBackdrop !== false ? " ugme-center--backdrop" : ""}`}
@@ -535,9 +535,9 @@ export function UgmeCanvasApp({ options, root }: { options: CanvasOptions; root:
                   {options.centerSubtext?.trim() && <span className="ugme-center__sub">{options.centerSubtext.trim()}</span>}
                 </span>
               )}
-              {/* The whole wall is the button; Explore marks it in the middle */}
+              {/* The whole wall is the button; this pill marks it in the middle */}
               <span className="ugme-bar__item ugme-bar__explore">
-                Explore
+                Enter the Wall
                 <ArrowIcon />
               </span>
             </button>
@@ -594,6 +594,7 @@ export function UgmeCanvasApp({ options, root }: { options: CanvasOptions; root:
           onClose={close}
           showProducts={options.showProducts !== false}
           reportUrl={reportUrl}
+          font={options.font}
         />
       )}
     </>
