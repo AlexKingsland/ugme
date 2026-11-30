@@ -41,7 +41,7 @@ Social Wall collects photos and videos from customers who actually bought from y
 - Sales analytics: revenue driven by the wall, post by post
 
 **Pricing:**
-- Free — $0: 50 posts on your walls, 1 GB storage, every feature
+- Free — $0: 100 posts on your walls, 1 GB storage, every feature
 - Standard — $7.99 / 30 days: 1,000 posts, 10 GB storage, every feature
 - Pro — $24.99 / 30 days: 10,000 posts, 100 GB storage, every feature
 (Limit is whichever runs out first. Deleting a post frees its slot.)

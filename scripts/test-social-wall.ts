@@ -639,7 +639,7 @@ section("Approval limits + downloads");
   const pro = await checkSubmissionLimit(shopRow.id, "PRO");
   check("Pro: 10,000 slots", pro.limit === 10000 && pro.ok);
   const free = await checkSubmissionLimit(shopRow.id, "FREE");
-  check("Free: 50 slots, counting every approved post", free.limit === 50 && free.period === "total" && free.used === approvedAll, free);
+  check("Free: 100 slots, counting every approved post", free.limit === 100 && free.period === "total" && free.used === approvedAll, free);
   await prisma.submission.delete({ where: { id: old.id } });
   const freeAfter = await checkSubmissionLimit(shopRow.id, "FREE");
   check("Free: deleting an approved post frees its slot", freeAfter.used === approvedAll - 1, freeAfter);
@@ -647,7 +647,7 @@ section("Approval limits + downloads");
   const lim = freeAfter;
   const gates = await checkPlanGates(shopRow.id, "FREE", 10);
   check("uploads aren't blocked by the approval limit (storage only)", gates.blockedReasons.every((r: string) => /Storage/.test(r)));
-  // fill up to the Free limit (50) with approvals
+  // fill up to the Free limit (100) with approvals
   const need = Math.max(0, lim.limit - lim.used);
   for (let i = 0; i < need; i++) {
     await prisma.submission.create({ data: { campaignId: wallNone.id, customerId: cust!.id, status: "APPROVED", reviewedAt: new Date(), contentType: "VIDEO", contentUrl: "https://example.com/f.mp4", rightsAccepted: true } });
