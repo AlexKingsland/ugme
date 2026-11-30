@@ -179,8 +179,12 @@ export function pickMediaIndex(cx: number, cy: number, cz: number, slot: number,
   if (len <= perChunk) return perm[mod(hashString(`${cx},${cy},${cz}`) + slot, len)];
   const blocks = Math.floor(len / perChunk);
   const [a, b, k] = blockCoeffs(blocks);
-  const block = mod(a * cx + b * cy + k * cz, blocks);
-  return perm[block * perChunk + slot];
+  const n = a * cx + b * cy + k * cz;
+  const block = mod(n, blocks);
+  // len rarely divides evenly by perChunk. Shift the groups by the leftover each time the
+  // pattern wraps around, so every post gets a turn (otherwise up to perChunk-1 never show).
+  const shift = Math.floor(n / blocks) * (len - blocks * perChunk);
+  return perm[mod(block * perChunk + slot + shift, len)];
 }
 
 export const getChunkUpdateThrottleMs = (isZooming: boolean, zoomSpeed: number) =>
