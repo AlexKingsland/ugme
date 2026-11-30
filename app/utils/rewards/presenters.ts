@@ -58,8 +58,10 @@ export interface RewardPresentation {
   headline: string;
   /** Line under it, e.g. "5 months of your subscription" */
   sub: string;
-  /** Subject after "Your video was approved — " */
+  /** Subject after "Your video was approved: " */
   subjectTail: string;
+  /** false: no reward card or steps (featured only) */
+  card?: boolean;
   /** Prominent code box (codes only) */
   code?: string;
   /** Short facts under the card: "Single use · Expires …" (plain text) */
@@ -116,12 +118,12 @@ const discountCode: Presenter<"DISCOUNT_CODE"> = (r, ctx) => {
     code: r.code,
     facts,
     howToHtml: [
-      `Tap <b>Shop now</b> below — the code is applied to your cart automatically.`,
+      `Tap <b>Shop now</b> below. The code is applied to your cart automatically.`,
       `Or enter <b>${esc(r.code)}</b> in the discount field at checkout.`,
-      `Check out with the same email (${esc(ctx.customerEmail)}) — the code is tied to your account.`,
+      `Check out with the same email (${esc(ctx.customerEmail)}). The code is tied to your account.`,
     ],
-    cta: { label: "Shop now — code applied automatically", url: applyUrl },
-    text: `Your reward: ${headline} your next order\nCode: ${r.code}\n${facts.join(" · ")}\n\nHow to use it:\n- Open ${applyUrl} — the code is applied automatically, or\n- enter ${r.code} at checkout, using the same email (${ctx.customerEmail}).`,
+    cta: { label: "Shop now", url: applyUrl },
+    text: `Your reward: ${headline} your next order\nCode: ${r.code}\n${facts.join(" · ")}\n\nHow to use it:\n- Open ${applyUrl} (the code is applied automatically), or\n- enter ${r.code} at checkout, using the same email (${ctx.customerEmail}).`,
   };
 };
 
@@ -140,15 +142,15 @@ const subscriptionDiscount: Presenter<"SUBSCRIPTION_DISCOUNT"> = (r, ctx) => {
     subjectTail: isFree ? `${span} of your subscription free` : `${headline} ${span} of your subscription`,
     facts: [],
     noteHtml:
-      `Already applied to your subscription for <b>${esc(product)}</b> — it starts automatically with your next ${adj} payment.` +
+      `Already applied to your subscription for <b>${esc(product)}</b>. It starts automatically with your next ${adj} payment.` +
       (r.code ? ` You'll see <b style="font-family:ui-monospace,Menlo,monospace;">${esc(r.code)}</b> on your order summary.` : ""),
     howToHtml: [
-      `Nothing to do — the discount is already on your subscription.`,
+      `Nothing to do. The discount is already on your subscription.`,
       `It covers your next ${payments} (${span}), then your normal price resumes.`,
       `Keep your subscription active so the discount can be used.`,
     ],
     cta: { label: "View your submission", url: ctx.accountUrl },
-    text: `Your reward: ${headline} ${sub}\nIt's already applied to your subscription for ${product} and starts with your next ${adj} payment — nothing to do.${r.code ? `\nYou'll see ${r.code} on your order summary.` : ""}`,
+    text: `Your reward: ${headline} ${sub}\nIt's already applied to your subscription for ${product} and starts with your next ${adj} payment. Nothing to do.${r.code ? `\nYou'll see ${r.code} on your order summary.` : ""}`,
   };
 };
 
@@ -163,7 +165,7 @@ const storeCredit: Presenter<"STORE_CREDIT"> = (r, ctx) => {
     noteHtml: `It's already in your account (${esc(ctx.customerEmail)}).`,
     howToHtml: [
       `Sign in to your account when you shop.`,
-      `At checkout, your store credit is offered as a payment option — apply as much as you like.`,
+      `At checkout, your store credit is offered as a payment option. Apply as much as you like.`,
       `Anything left over stays in your account for next time.`,
     ],
     cta: { label: "Start shopping", url: ctx.shopUrl },
@@ -173,20 +175,16 @@ const storeCredit: Presenter<"STORE_CREDIT"> = (r, ctx) => {
 
 const featured: Presenter<"FEATURED"> = (_r, ctx) => {
   const brand = ctx.brandName || "the store";
+  // Being on the wall is the whole story: no reward card, no steps (the email body says it)
   return {
-    cardLabel: "You're on the wall",
-    stepsTitle: "What happens next",
-    headline: "Featured",
-    sub: `on ${brand}'s Social Wall`,
-    subjectTail: `you're featured on ${brand}'s Social Wall`,
-    facts: ["Shown with a Verified buyer badge"],
-    howToHtml: [
-      `Your post now appears on the Social Wall in ${esc(brand)}'s store.`,
-      `Shoppers can watch it and see the product you bought.`,
-      `Share the store with friends so they can find you on the wall.`,
-    ],
-    cta: { label: "See the wall", url: ctx.shopUrl },
-    text: `You're featured on ${brand}'s Social Wall. Shoppers can now see your post (with a Verified buyer badge) in the store: ${ctx.shopUrl}`,
+    card: false,
+    headline: "",
+    sub: "",
+    subjectTail: `you're on ${brand}'s Social Wall`,
+    facts: [],
+    howToHtml: [],
+    cta: { label: `Visit ${brand}`, url: ctx.shopUrl },
+    text: "",
   };
 };
 

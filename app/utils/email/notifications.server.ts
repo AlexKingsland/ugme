@@ -7,11 +7,12 @@ import prisma from "../../db.server";
 import { sendEmail } from "./mailer.server";
 import { submissionApprovedEmail, type RewardDetails } from "./templates";
 import { parseProducts } from "../wall-campaigns.server";
+import { WALL_MIN_POSTS } from "../wall-campaigns";
 
 export type NotifyResult = { status: "sent" | "already_sent" | "skipped" | "failed"; detail?: string };
 
 /**
- * "Your submission was approved — here's your reward". Sent once the reward
+ * "Your submission was approved: here's your reward". Sent once the reward
  * has actually been delivered (Reward.status APPLIED), so the email always
  * contains a working code / an applied discount.
  */
@@ -69,6 +70,9 @@ export async function sendRewardDeliveredEmail(submissionId: string): Promise<No
     if (reward.kind === "DISCOUNT_CODE" && !reward.code) return { status: "skipped", detail: "no discount code recorded" };
 
     const brandName = shop.brandName || shop.shopDomain.replace(".myshopify.com", "");
+    // Under the minimum the storefront still shows the "share yours" banner, not the wall
+    const onWall = await prisma.submission.count({ where: { campaignId: c.id, status: "APPROVED", rightsAccepted: true } });
+    const wallLive = c.status === "ACTIVE" && onWall >= WALL_MIN_POSTS;
     const email = submissionApprovedEmail({
       brandName,
       logoUrl: shop.logoUrl,
@@ -78,6 +82,7 @@ export async function sendRewardDeliveredEmail(submissionId: string): Promise<No
       contentType: sub.contentType === "VIDEO" ? "VIDEO" : "PHOTO", // a submission is never ANY
       productTitle: parseProducts(sub.products)[0]?.title ?? c.productTitle,
       reward,
+      wallLive,
     });
 
     const sent = await sendEmail({

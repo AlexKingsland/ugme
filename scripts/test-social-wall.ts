@@ -610,6 +610,23 @@ const admin = { graphql: (q: string, o?: any) => fetch(`https://${SHOP}/admin/ap
   const n = await fulfillReward({ submissionId: s2!.id, shop: shopArg, admin });
   check("no-reward wall: approval succeeds with no API calls", n.status === "APPLIED", n);
   check("…and sends the 'you're featured' email", n.email?.status === "sent", n.email);
+  {
+    // The email only says "it's on the wall now" once the wall really shows (≥ 5 approved posts)
+    const { readFileSync } = await import("node:fs");
+    const mailText = (r: typeof n) => (r.email?.detail?.startsWith("preview: ") ? readFileSync(r.email.detail.slice(9).replace(/\.html$/, ".txt"), "utf8") : "");
+    const early = mailText(n);
+    check("wall under 5 posts: email says the wall goes live soon (not 'on the wall now')", /You're approved!/.test(early) && /goes live in the store soon/.test(early) && !/on the wall in the store now/.test(early), early.slice(0, 300));
+    check("no-reward email: no reward box or steps, store button", !/Your reward|How to use it|rewards/.test(early) && /Visit /.test(early), early.slice(0, 400));
+    const cust0 = await prisma.customer.findFirst({ where: { shopId: shopRow.id, shopifyCustomerId: "111" } });
+    const filler = [];
+    for (let i = 0; i < 5; i++) filler.push(await prisma.submission.create({ data: { campaignId: wallNone.id, customerId: cust0!.id, status: "APPROVED", contentType: "PHOTO", contentUrl: `https://example.com/f${i}.jpg`, rightsAccepted: true, products: JSON.stringify([P1]) } }));
+    const sLive = await prisma.submission.create({ data: { campaignId: wallNone.id, customerId: cust0!.id, status: "APPROVED", contentType: "PHOTO", contentUrl: "https://example.com/live.jpg", rightsAccepted: true, products: JSON.stringify([P1]) } });
+    const nLive = await fulfillReward({ submissionId: sLive.id, shop: shopArg, admin });
+    const late = mailText(nLive);
+    check("wall with 5+ posts: email says it's on the wall now", /You're on the wall!/.test(late) && /It's on the wall in the store now/.test(late), late.slice(0, 300));
+    check("approval emails have no em dashes", !/—/.test(early + late));
+    await prisma.submission.deleteMany({ where: { id: { in: [...filler.map((f) => f.id), sLive.id] } } });
+  }
   const acct2 = await get(`account`, "111");
   savePage("4-my-posts", acct2.text);
   check("My posts shows 'Featured on the wall'", /Featured on the wall/.test(acct2.text));
