@@ -270,40 +270,43 @@ export default function SettingsPage() {
 
   return (
     <Page title="Settings">
-      <Layout>
-        {/* Plan & billing */}
-        <Layout.AnnotatedSection
-          id="billing"
-          title="Plan & billing"
-          description="Manage your Social Wall plan and view current usage."
-        >
-          <Card>
-            <BlockStack gap="300">
-              <InlineStack align="space-between" blockAlign="center">
-                <Text as="h2" variant="headingMd">Current plan</Text>
-                <Badge tone={shop.planTier === "FREE" ? undefined : "success"}>{shop.planName}</Badge>
-              </InlineStack>
-              <Text as="p" tone="subdued">
-                Upgrade your plan for more slots (approved posts) and storage.
-              </Text>
-              <InlineStack align="end">
-                <Link to="/app/settings/billing">
-                  <Button>Manage plan</Button>
-                </Link>
-              </InlineStack>
-            </BlockStack>
-          </Card>
-        </Layout.AnnotatedSection>
+      {/* Footer links sit at the bottom of the page, not right under the last card */}
+      <div style={{ display: "flex", flexDirection: "column", minHeight: "calc(100vh - 140px)" }}>
+        <Layout>
+          {/* Plan & billing */}
+          <Layout.AnnotatedSection
+            id="billing"
+            title="Plan & billing"
+            description="Manage your Social Wall plan and view current usage."
+          >
+            <Card>
+              <BlockStack gap="300">
+                <InlineStack align="space-between" blockAlign="center">
+                  <Text as="h2" variant="headingMd">Current plan</Text>
+                  <Badge tone={shop.planTier === "FREE" ? undefined : "success"}>{shop.planName}</Badge>
+                </InlineStack>
+                <Text as="p" tone="subdued">
+                  Upgrade your plan for more slots (approved posts) and storage.
+                </Text>
+                <InlineStack align="end">
+                  <Link to="/app/settings/billing">
+                    <Button>Manage plan</Button>
+                  </Link>
+                </InlineStack>
+              </BlockStack>
+            </Card>
+          </Layout.AnnotatedSection>
+        </Layout>
 
-
-      </Layout>
-
-      <FooterHelp>
-        <a href="/terms" target="_blank" rel="noopener">Merchant Terms</a> ·{" "}
-        <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a> ·{" "}
-        <a href="/content-policy" target="_blank" rel="noopener">Copyright &amp; Content Policy</a> ·{" "}
-        <a href="/security" target="_blank" rel="noopener">Security</a>
-      </FooterHelp>
+        <div style={{ marginTop: "auto" }}>
+          <FooterHelp>
+            <a href="/terms" target="_blank" rel="noopener">Merchant Terms</a> ·{" "}
+            <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a> ·{" "}
+            <a href="/content-policy" target="_blank" rel="noopener">Copyright &amp; Content Policy</a> ·{" "}
+            <a href="/security" target="_blank" rel="noopener">Security</a>
+          </FooterHelp>
+        </div>
+      </div>
     </Page>
   );
 }
