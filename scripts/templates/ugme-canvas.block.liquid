@@ -60,6 +60,7 @@
   data-font-source="{{ block.settings.font_source | default: 'default' }}"
   data-bundle="{{ 'ugme-canvas.js' | asset_url }}"
   role="region"
+  aria-label="Customer photos and videos"
 >
   {%- comment -%} Not empty on purpose: themes like Dawn hide `div:empty`, which would stop the canvas from ever loading. {%- endcomment -%}
   <span class="ugme-canvas-block__boot" aria-hidden="true"></span>

@@ -755,6 +755,14 @@ section("CDN publishing (public/ copies in the real dev bucket)");
   await syncShopIdentity(gql({ errors: [{ message: "Throttled" }] }), SHOP, locked);
   row = await prisma.shop.findUnique({ where: { shopDomain: SHOP } });
   check("shop identity: an API error changes nothing", row?.brandName === "Acme Goods", row?.brandName);
+  // …and customers see them: share page header + Submission Terms
+  // (customer 222 hasn't posted to the all-products wall, so gets the form, not a redirect)
+  const page = await get(`campaign/${wallCode.id}/submit`, "222");
+  check("share page shows the store name from Shopify", page.status === 200 && page.text.includes("Acme Goods"), page.status);
+  check("share page shows the Shopify brand logo", page.text.includes('src="https://cdn.shopify.com/s/files/sq.png"'));
+  check("Submission Terms give the store's contact email", page.text.includes("help@acme.test"));
+  const featured = await get(`campaign/${wallNone.id}`, "111");
+  check("wall info page uses the store name too", featured.status === 200 && featured.text.includes("Acme Goods"));
   await prisma.shop.update({ where: { shopDomain: SHOP }, data: saved! });
 }
 

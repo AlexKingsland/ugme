@@ -88,6 +88,7 @@ check('minimum posts fixed at 5 (data-min-posts="5")', /data-min-posts="5"/.test
 check('density fixed at 7 (data-density="7")', /data-density="7"/.test(markup));
 check("no data attributes for removed settings", !/data-(share|share-label|show-hint|below-min|banner-text)=/.test(markup));
 check("font choice reaches the bundle (data-font-source)", /data-font-source="\{\{ block\.settings\.font_source/.test(markup));
+check("the wall region has an accessible name (role=region needs one to be a landmark)", /role="region"\s+aria-label="[^"{]+"/.test(markup));
 check("no font files to download (no font_face)", !/font_face/.test(markup));
 
 // Liquid tags balance (a missing endif fails the upload)
