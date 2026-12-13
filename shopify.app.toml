@@ -48,6 +48,18 @@ redirect_urls = [ "https://social-wall.cloverkitstudio.com/api/auth" ]
 [build]
 automatically_update_urls_on_dev = false # production URLs never follow `shopify app dev`
 
+# Servers the storefront code contacts (required since Dec 8, 2026 for theme app extensions + app proxies).
+# Leave out Shopify-served files (the theme block's assets) and the app proxy (served from the store's domain).
+# Keep in step with MEDIA_PUBLIC_BASE_URL / R2_BUCKET_NAME (scripts/test-theme-block.ts checks prod).
+[network_access]
+allowed_sources = [
+  "https://media.cloverkitstudio.com",  # wall JSON + photos/videos (MEDIA_PUBLIC_BASE_URL)
+  "https://social-wall-prod.516b34f68738d2ef0040e8efaec9ecfe.r2.cloudflarestorage.com",  # share page: direct uploads (presigned PUT) + signed previews
+  "https://cdn.jsdelivr.net",  # share page: iPhone (HEIC) photo converters (heic-to, heic2any)
+]
+# Links on share pages to our legal pages (Submission Terms, privacy)
+allowed_navigation_hosts = [ "social-wall.cloverkitstudio.com" ]
+
 [app_proxy]
 url = "https://social-wall.cloverkitstudio.com/api/proxy"
 subpath = "social-wall"

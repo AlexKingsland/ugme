@@ -9,7 +9,7 @@
  */
 import { readFileSync } from "node:fs";
 
-const SRC = "scripts/templates/ugme-canvas.block.liquid";
+const SRC = "scripts/templates/ugme-canvas.block.liquid"; // + app network access below
 const liquid = readFileSync(SRC, "utf8");
 
 let failures = 0;
@@ -95,6 +95,30 @@ check("no font files to download (no font_face)", !/font_face/.test(markup));
 const count = (re: RegExp) => (markup.match(re) || []).length;
 check("if / endif balance", count(/{%-?\s*if\b/g) === count(/{%-?\s*endif\b/g));
 check("comment / endcomment balance", count(/{%-?\s*comment\b/g) === count(/{%-?\s*endcomment\b/g));
+
+// ── Network access (shopify.app.toml) ──
+// Apps with a theme block or app proxy must list every outside server their storefront code
+// contacts, or `shopify app deploy` refuses the version.
+for (const cfg of ["shopify.app.toml", "shopify.app.dev.toml"]) {
+  const toml = readFileSync(cfg, "utf8");
+  const section = toml.match(/\n\[network_access\]\n([\s\S]*?)(?=\n\[|$)/)?.[1] ?? "";
+  const sources = [...(section.match(/allowed_sources\s*=\s*\[([\s\S]*?)\]/)?.[1] ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  check(`${cfg}: declares [network_access] allowed_sources`, section.length > 0 && /allowed_sources\s*=/.test(section), section.slice(0, 80));
+  check(`${cfg}: sources are lowercase https origins (no path, no trailing slash)`, sources.every((o) => /^https:\/\/[a-z0-9.*-]+(:\d+)?$/.test(o)), sources);
+  check(`${cfg}: no Shopify domains listed (Shopify-served files are left out)`, !sources.some((o) => /shopify|myshopify/.test(o)), sources);
+  // Every outside script the share page loads must be listed
+  const proxy = readFileSync("app/utils/proxy-routes.server.ts", "utf8") + readFileSync("app/utils/proxy-layout.server.ts", "utf8");
+  const hardcoded = [...new Set([...proxy.matchAll(/["'`](https:\/\/[a-z0-9.-]+)\/[^"'`]*\.js["'`]/g)].map((m) => m[1]))];
+  check(`${cfg}: share-page scripts from other servers are listed (${hardcoded.join(", ") || "none"})`, hardcoded.every((h) => sources.includes(h)), { hardcoded, sources });
+}
+{
+  // Production media domain must match what Render serves (MEDIA_PUBLIC_BASE_URL)
+  const render = readFileSync("render.yaml", "utf8");
+  const media = render.match(/key: MEDIA_PUBLIC_BASE_URL\s+value:\s*(\S+)/)?.[1];
+  const prod = readFileSync("shopify.app.toml", "utf8");
+  check("production allows the media domain from render.yaml", !!media && prod.includes(`"${media.replace(/\/+$/, "")}"`), media);
+  check("production allows the production R2 bucket for direct uploads", /"https:\/\/social-wall-prod\.[0-9a-f]{32}\.r2\.cloudflarestorage\.com"/.test(prod));
+}
 
 console.log(failures ? `\n✗ ${failures} theme block check(s) failed` : "\nAll theme block checks passed");
 process.exitCode = failures ? 1 : 0;

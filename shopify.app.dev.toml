@@ -48,6 +48,16 @@ redirect_urls = [ "https://example.com/api/auth" ]
 [build]
 automatically_update_urls_on_dev = true
 
+# Servers the storefront code contacts (required since Dec 8, 2026 for theme app extensions + app proxies).
+# Leave out Shopify-served files (the theme block's assets) and the app proxy (served from the store's domain).
+# Keep in step with MEDIA_PUBLIC_BASE_URL / R2_BUCKET_NAME (scripts/test-theme-block.ts checks prod).
+[network_access]
+allowed_sources = [
+  "https://media-dev.cloverkitstudio.com",  # wall JSON + photos/videos (MEDIA_PUBLIC_BASE_URL)
+  "https://ugme-dev.516b34f68738d2ef0040e8efaec9ecfe.r2.cloudflarestorage.com",  # share page: direct uploads (presigned PUT) + signed previews
+  "https://cdn.jsdelivr.net",  # share page: iPhone (HEIC) photo converters (heic-to, heic2any)
+]
+
 [app_proxy]
 url = "https://example.com/api/proxy"
 subpath = "social-wall"
