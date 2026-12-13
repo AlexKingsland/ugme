@@ -450,13 +450,13 @@ export default function WallCampaignEditor() {
             <Card>
               <BlockStack gap="300">
                 <Text as="h2" variant="headingMd">Products</Text>
-                <Text as="p" tone="subdued">Only customers who bought these can submit, from any past order, even months or years ago. Their posts link to the product they bought. Only products published to your Online Store can be picked.</Text>
+                <Text as="p" tone="subdued">Only customers who bought these can submit, from any of their orders in your store's history. Their posts link to the product they bought. Only products published to your Online Store can be picked.</Text>
                 <ChoiceList
                   title="Products"
                   titleHidden
                   choices={[
                     { label: "Specific products", value: "SPECIFIC" },
-                    { label: "All products", value: "ALL", helpText: "Anyone who has ordered from your store can share, from any past order." },
+                    { label: "All products", value: "ALL", helpText: "Anyone who has ordered from your store can share, from any of their orders in your store's history." },
                   ]}
                   selected={[f.productScope]}
                   onChange={(v) => set("productScope", v[0] as WallForm["productScope"])}
