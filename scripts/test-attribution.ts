@@ -194,6 +194,10 @@ async function main() {
 
   console.log("\nDashboard summary");
   const s = await srv.getSalesSummary(shop.id, 30);
+  // The order above is a test order (test: true) on a store Shopify doesn't class as a
+  // development store (no Admin API here). Review stores are like this: test orders must count.
+  check("test orders count on every store (review stores only take test orders)", s.directCents > 0 && s.trackingSince !== null, { direct: s.directCents });
+  check("the report says how many test orders it includes", s.testOrders >= 1, s.testOrders);
   check("direct = $90 − $45 refund", s.directCents === 4500, s.directCents);
   check("influenced = $30 + two Buy it now orders × $30", s.influencedCents === 9000, s.influencedCents);
   check("store revenue = $245 + $100 + 3 × $70 − $45", s.totalCents === 51000, s.totalCents);
@@ -215,9 +219,11 @@ async function main() {
   await srv.rebuildSalesStats(shop.id, "UTC");
   const rebuilt = await snap();
   check("running totals equal a full recount (orders + pixel + refunds)", JSON.stringify(incremental) === JSON.stringify(rebuilt), { incremental, rebuilt });
-  const otherDay = { ...orderPayload, id: 5010, created_at: "2026-10-01T23:30:00-07:00", note_attributes: [], line_items: [line(30, 9999, "10.00")], subtotal_price_set: money("10.00") };
+  // 10 days ago (inside the 60 days orders are kept), at 11:30pm in a UTC-7 store
+  const tenDaysAgo = new Date(Date.now() - 10 * 86400_000).toISOString().slice(0, 10);
+  const otherDay = { ...orderPayload, id: 5010, created_at: `${tenDaysAgo}T23:30:00-07:00`, note_attributes: [], line_items: [line(30, 9999, "10.00")], subtotal_price_set: money("10.00") };
   await srv.recordOrder(SHOP, otherDay);
-  check("days follow the shop's clock (11:30pm local stays on that day)", !!(await prisma.wallDailyStat.findUnique({ where: { shopId_day: { shopId: shop.id, day: "2026-10-01" } } })));
+  check("days follow the shop's clock (11:30pm local stays on that day)", !!(await prisma.wallDailyStat.findUnique({ where: { shopId_day: { shopId: shop.id, day: tenDaysAgo } } })));
   const before2 = await snap();
   await srv.recordOrder(SHOP, otherDay);
   check("duplicate webhooks don't move the totals", JSON.stringify(before2) === JSON.stringify(await snap()));

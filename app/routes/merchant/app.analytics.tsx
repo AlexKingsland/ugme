@@ -105,8 +105,8 @@ export default function Analytics() {
         <InlineStack align="space-between" blockAlign="center">
           <Text as="p" variant="bodySm" tone="subdued">
             {hasOrders
-              ? `Tracking since ${new Date(summary.trackingSince!).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}. Revenue is after discounts and refunds, before shipping and tax.`
-              : "Tracking starts with your next order."}
+              ? `Tracking since ${new Date(summary.trackingSince!).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}. Revenue is after discounts and refunds, before shipping and tax.${summary.testOrders ? ` Includes ${summary.testOrders} test order${summary.testOrders === 1 ? "" : "s"}.` : ""}`
+              : "Tracking starts with your next order. New orders show up here within a minute."}
           </Text>
           <div style={{ minWidth: 160 }}>
             <Select

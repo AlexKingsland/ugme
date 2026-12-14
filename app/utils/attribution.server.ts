@@ -11,7 +11,6 @@ import {
   type OrderLine,
   type SeenEntry,
 } from "./attribution";
-import { isDevelopmentStore } from "./dev-store.server";
 
 /**
  * Sales attribution storage + reporting.
@@ -28,10 +27,12 @@ const PIXEL_REPORT_WINDOW_MS = 6 * 60 * 60 * 1000;
 const PIXEL_VIEW_TTL_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Test orders count in development, on development stores, and in production while COUNT_TEST_ORDERS=true
- * (beta on development stores, which only take test orders). Off for real merchants.
+ * Test orders (Bogus Gateway, test mode) count like real ones, on every store. Merchants
+ * try the wall with a test order before trusting it, and Shopify's review stores only take
+ * test orders, so leaving them out made Analytics look broken. The report says how many
+ * test orders it includes, so they're never mistaken for real sales.
  */
-export const COUNT_TEST_ORDERS = process.env.NODE_ENV !== "production" || process.env.COUNT_TEST_ORDERS === "true";
+const countsInReport = (_order: { test: boolean }) => true;
 
 type Tx = Prisma.TransactionClient;
 type PostInfo = { campaignId: string; productIds: Set<string> };
@@ -188,8 +189,7 @@ export async function recordOrder(shopDomain: string, payload: unknown) {
 
   const posts = await loadPosts(shop.id, parsed.lines.map((l) => l.submissionId));
   const lines = verifyLines(parsed.lines, posts);
-  // Test orders count on development stores (that's all they have), never on real stores
-  const counted = COUNT_TEST_ORDERS || !parsed.test || (await isDevelopmentStore(shopDomain));
+  const counted = countsInReport(parsed);
 
   try {
     await prisma.$transaction(async (tx) => {
@@ -365,7 +365,7 @@ export async function rebuildSalesStats(shopId: string, timeZone: string) {
     await tx.wallPostDailyStat.deleteMany({ where: { shopId } });
     for (const o of orders) {
       const day = o.day || dayKey(o.orderedAt, timeZone);
-      const counted = COUNT_TEST_ORDERS || !o.test;
+      const counted = countsInReport(o);
       await tx.wallOrder.update({ where: { id: o.id }, data: { day, counted } });
       if (!counted) continue;
       const d = lineDeltas(o.lines.map((l) => ({ ...l, cents: Math.max(0, l.revenueCents - l.refundedCents) })));
@@ -405,6 +405,8 @@ export type SalesSummary = {
   }[];
   topWalls: { campaignId: string; title: string; directCents: number; influencedCents: number }[];
   trackingSince: Date | null;
+  /** Test orders inside the range (already included in the numbers) */
+  testOrders: number;
 };
 
 export function dayKey(d: Date, timeZone: string): string {
@@ -444,7 +446,7 @@ export async function getSalesSummary(shopId: string, days: number, timeZone = "
   const from = keys[0];
   const to = keys[keys.length - 1];
 
-  const [dayRows, postGroups, first] = await Promise.all([
+  const [dayRows, postGroups, first, testOrders] = await Promise.all([
     prisma.wallDailyStat.findMany({ where: { shopId, day: { gte: from, lte: to } } }),
     prisma.wallPostDailyStat.groupBy({
       by: ["submissionId", "campaignId"],
@@ -452,6 +454,7 @@ export async function getSalesSummary(shopId: string, days: number, timeZone = "
       _sum: { directCents: true, influencedCents: true },
     }),
     prisma.wallDailyStat.findFirst({ where: { shopId }, orderBy: { day: "asc" }, select: { day: true } }),
+    prisma.wallOrder.count({ where: { shopId, test: true, counted: true, day: { gte: from, lte: to } } }),
   ]);
 
   const byDay = new Map(dayRows.map((r) => [r.day, r]));
@@ -523,5 +526,6 @@ export async function getSalesSummary(shopId: string, days: number, timeZone = "
       influencedCents: w.influenced,
     })),
     trackingSince: first ? new Date(`${first.day}T12:00:00Z`) : null,
+    testOrders,
   };
 }
